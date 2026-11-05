@@ -38,6 +38,7 @@ import com.squareup.javapoet.WildcardTypeName;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -686,16 +687,30 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
         builder.addStatement("$T $L = null", Type.wrapperType(parameterType), parameterVariable);
       }
     }
-    builder.beginControlFlow("while ($T.NAME == reader.peek())", JsonToken.class);
+    // Same as gwt-jackson: read creator parameters here and keep every other value.
+    // The shared bean loop then skips it or reports Unknown property, according to ignoreUnknown.
+    builder.addStatement("int propertiesLeft = $L", parameterBuilders.size());
+    builder.beginControlFlow(
+        "while (propertiesLeft > 0 && $T.NAME == reader.peek())", JsonToken.class);
     builder.addStatement("String nextName = reader.nextName()");
     for (ParameterDeserializerBuilder parameterBuilder : parameterBuilders) {
       String paramName = parameterBuilder.getParameterName();
       builder.beginControlFlow("if($S.equals(nextName))", paramName);
       builder.addStatement(
           "$L = $L.deserialize(reader, ctx)", paramName + "Property", paramName + "Deserializer");
+      builder.addStatement("propertiesLeft--");
       builder.addStatement("continue");
       builder.endControlFlow();
     }
+    builder.beginControlFlow("if (null == bufferedProperties)");
+    builder.addStatement(
+        "bufferedProperties = new $T()",
+        ParameterizedTypeName.get(
+            ClassName.get(HashMap.class),
+            ClassName.get(String.class),
+            ClassName.get(String.class)));
+    builder.endControlFlow();
+    builder.addStatement("bufferedProperties.put(nextName, reader.nextValue())");
     builder.endControlFlow();
     String argumentsString =
         parameterBuilders.stream()
