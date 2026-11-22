@@ -37,3 +37,11 @@ Task 4 brief: `.superpowers/sdd/2026-11-22-benchmark-hotspots/task-4-brief.md`. 
 Task 4: complete (commit `c05b7e3`, independent review found no blockers). Full dashboard module passed 33/33; focused API/analyzer suite passed 19 on reviewer rerun. Report file's focused count (18) is stale by one after adding an all-success test. Nonblocking compatibility case: when GWT profile assets are absent, timing status remains complete and exposes `browserProfileError`; dashboard must display that profile-only error clearly.
 
 Task 5 brief: `.superpowers/sdd/2026-11-22-benchmark-hotspots/task-5-brief.md`. Scope is GWT profile message relay, source-attributed hotspot UI, launcher/docs, Node tests, full Maven and Chrome end-to-end verification.
+Task 5: complete (commit `10e8fa1`, independent review found no blockers). The final committed-source package, `mvn -B test`, Node tests, JS/shell syntax checks, and `git diff --check` all passed. A one-size Chrome BOTH run completed with 12/12 JVM profiles, 12/12 GWT profiles, 24 hotspot cards, and no report errors. JVM: 1,946 samples, 657 methods. GWT: 777/1,240 samples attributed across 427 methods; remaining samples are shown as unmapped. The existing dashboard on port 8765 was not interrupted; a temporary local instance was stopped after the run.
+
+## Completion verification
+
+- Maven package for all six modules rebuilt both timing permutations and the diagnostic GWT permutation/map.
+- Fresh `mvn -B test`: all six modules succeeded; core suites reported 964 passing tests, JVM analyzer 4, dashboard 33, zero failures/errors/skips.
+- `node --test scripts/dashboard-hotspots.test.cjs`: 4/4 pass; JS and shell syntax checks and `git diff --check` pass.
+- E2E report folder: `target/performance-reports/949e5234-6435-4844-8dcd-4d9f61abefca`.

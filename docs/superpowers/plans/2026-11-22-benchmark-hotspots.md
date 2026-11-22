@@ -121,19 +121,19 @@ The profile page is served from `/gwt-profile/<run-id>/<strong-name>/`; its GWT 
 
 `ReportStore.stageBrowserProfileAssets(String runId)` returns an immutable `BrowserProfileAssets` with `getPermutation()` and stages the compiled profile page, GWT scripts, and matching symbol map into that run folder. `ReportStore.browserProfileAsset(String runId, String permutation, String assetName)` and `browserProfileSymbolMap(String runId, String permutation)` return only paths within that staged snapshot. Task 4 calls the staging method when the browser-profile stage begins. `DashboardServer` serves staged files read-only and rejects any run/strong-name pair not present in that snapshot.
 
-- [ ] **Step 1: Add failing workload-plan tests**
+- [x] **Step 1: Add failing workload-plan tests**
 
 `ProfileWorkloadPlanTest` asserts 12 unique workloads per selected size, stable ordering, and no cross-operation workload. Run `mvn -B -pl domino-jackson-benchmarks -Dtest=ProfileWorkloadPlanTest test` and confirm it fails because the plan type is absent.
 
-- [ ] **Step 2: Add the profile-only GWT module and Chrome capture wrapper**
+- [x] **Step 2: Add the profile-only GWT module and Chrome capture wrapper**
 
 Compile a single Chrome-compatible `safari` permutation with GWT `sso` SingleScriptLinker. Keep dataset creation and warmup outside capture; capture serialize and deserialize in separate loops. Feature-detect `Profiler`; report unsupported/denied capture instead of sending fake or empty success data.
 
-- [ ] **Step 3: Emit per-workload raw traces**
+- [x] **Step 3: Emit per-workload raw traces**
 
 Match trace resources to the profile module's exact strong name, preserve raw stack data, and send `{type,runId,scenario,operation,size,permutation,trace}` to the expected same-origin parent window.
 
-- [ ] **Step 4: Build the diagnostic permutation and verify a Chrome profile smoke**
+- [x] **Step 4: Build the diagnostic permutation and verify a Chrome profile smoke**
 
 Run: `mvn -B -pl domino-jackson-benchmarks -am -DskipTests package`. Expected: the profile module links one optimized `safari` permutation and emits its matching symbol map; the packaged diagnostic page runs under Chrome and returns a bounded trace from its GWT workload.
 
@@ -154,23 +154,23 @@ Run: `mvn -B -pl domino-jackson-benchmarks -am -DskipTests package`. Expected: t
 - Produces: `browser-hotspots.json`, raw generated GWT profile files, status snapshot with separate JVM/browser profile states and the staged `permutation`, bounded and schema-validated POST behavior, and per-workload partial errors. Timing results remain persisted if browser profile capture fails.
 - API: `POST /api/runs/{id}/browser-profile` accepts exactly one `{scenario,operation,size,permutation,trace}` or one `{scenario,operation,size,error}`. The timing report moves the run to `browser-profile`; this endpoint accepts distinct selected workloads only while that run is active. The coordinator marks complete/partial after all expected `(size,scenario,operation)` keys arrive or fail.
 
-- [ ] **Step 1: Add failing API/store/analyzer tests**
+- [x] **Step 1: Add failing API/store/analyzer tests**
 
 Cover stack trie expansion, self/inclusive counts, symbol-map resolution, method-only declaration locations, unknown symbols, exact active run binding, strong-name mismatch, duplicate/missing workloads, profile body/depth limits, unsupported capture, malicious names, and preserving timing results after profile errors.
 
-- [ ] **Step 2: Run focused tests and confirm failure**
+- [x] **Step 2: Run focused tests and confirm failure**
 
 Run `mvn -B -pl domino-jackson-benchmark-dashboard -Dtest='BrowserProfileApiTest,GwtProfileAnalyzerTest' test`. Expected: current API rejects profile traces and the analyzer is absent.
 
-- [ ] **Step 3: Add bounded browser profile report intake and storage**
+- [x] **Step 3: Add bounded browser profile report intake and storage**
 
 Add `GwtProfileAnalyzer.analyze(Map<String,Object> envelope, Path symbolMap)` to expand the trace trie, map exact symbol names, calculate CPU shares and representative paths, and count unknown/ambiguous coverage. Add `POST /api/runs/{id}/browser-profile` for one raw profile or one workload failure. Validate selected workload, exact permutation, trace shape and sample bounds; bind writes to the active browser-profile stage; cap each request at 1 MiB and JSON nesting at 16; write raw and summarized artifacts to server-generated names only.
 
-- [ ] **Step 4: Extend lifecycle to distinguish timings, profiling, complete, and partial**
+- [x] **Step 4: Extend lifecycle to distinguish timings, profiling, complete, and partial**
 
 Change a successful timing report to stage `browser-profile` without releasing the active run. Complete when all expected profiles have either been stored or explicitly marked failed; mark the run `partial` if any profile failed, and preserve timings and successful profiles. Keep one active run, timeout, Host/Origin, and artifact confinement guards.
 
-- [ ] **Step 5: Run focused API/store and module tests**
+- [x] **Step 5: Run focused API/store and module tests**
 
 Run: `mvn -B -pl domino-jackson-benchmark-dashboard -Dtest='BrowserProfileApiTest,GwtProfileAnalyzerTest,DashboardApiTest,ReportStoreTest' test`. Expected: all API, symbolication, security, validation, lifecycle, and persistence tests pass; new artifacts appear in run status allowlist.
 
@@ -193,23 +193,23 @@ Run: `mvn -B -pl domino-jackson-benchmark-dashboard -Dtest='BrowserProfileApiTes
 - Produces: accessible **Code hotspots** tables for CPU and JVM allocations, filters for runtime/operation/scenario/size, coverage warnings, sample path details, matched timing links, artifact downloads, and exact unsupported/partial states.
 - Exact view helper API: `HotspotView.methodRows(profile)` adds self/inclusive percentages over `profile.sampleCount` and an `exploratory` flag when samples are fewer than 100; `HotspotView.filterProfiles(profiles, filters)` filters on `runtime`, `operation`, `scenario`, and `size`. Browser script exposes the helper as `window.HotspotView` and CommonJS `module.exports` for the Node test.
 
-- [ ] **Step 1: Add failing view-model tests**
+- [x] **Step 1: Add failing view-model tests**
 
 Create `hotspot-view.js` as a pure view-model helper and `scripts/dashboard-hotspots.test.cjs` using Node's built-in test runner. Test self/inclusive shares, overlapping inclusive counts, external/unmapped denominator, declaration-location labels, low-sample state (`sampleCount < 100`), and filtering to the selected workload.
 
-- [ ] **Step 2: Run rendering tests and confirm failure**
+- [x] **Step 2: Run rendering tests and confirm failure**
 
 Run: `node --test scripts/dashboard-hotspots.test.cjs`. Expected: test fails because hotspot view-model functions are missing.
 
-- [ ] **Step 3: Add accessible hotspot tables and workload filters**
+- [x] **Step 3: Add accessible hotspot tables and workload filters**
 
 Render methods and profiles as text, preserve current timings/artifacts, show percentages with numerator and denominator, disclose call path, and keep GWT method declaration lines distinct from JVM sampled lines. Label JVM allocation bytes as sampled estimates and GWT allocations as unavailable.
 
-- [ ] **Step 4: Update launcher, docs, and status descriptions**
+- [x] **Step 4: Update launcher, docs, and status descriptions**
 
 Build and stage the diagnostic GWT profile permutation and symbol map. Document the added profile duration, Chrome requirement, interpretation, sample caveats, unsupported state, and how to rerun an unchanged baseline after a code change.
 
-- [ ] **Step 5: Verify integrated run and all repository tests**
+- [x] **Step 5: Verify integrated run and all repository tests**
 
 Run a Chrome `BOTH` profile on one size and verify all 12 JVM and 12 GWT profiles map to source methods; verify sample tables, timing preservation, partial profile failure, archive behavior, `bash -n`, `node --check`, and fresh `mvn -B test`. Existing tests must remain unchanged.
 
