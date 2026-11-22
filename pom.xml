@@ -54,6 +54,7 @@
         <module>domino-jackson-teavm</module>
         <module>domino-jackson-benchmarks</module>
         <module>domino-jackson-benchmarks-jvm</module>
+        <module>domino-jackson-benchmark-dashboard</module>
     </modules>
 
     <properties>
