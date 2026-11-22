@@ -4,7 +4,7 @@ These opt-in benchmarks measure complete list serialization and deserialization.
 
 ## Local benchmark dashboard
 
-Use Bash, Maven, and a JDK 11 or newer on the same computer as Chrome. Start the dashboard from the repository root.
+Use Bash, Maven, and a JDK 11 or newer on the same computer as Chrome. The dashboard builds both GWT modules and runs locally. Start it from the repository root.
 
 ```sh
 ./scripts/start-performance-dashboard.sh
@@ -12,15 +12,15 @@ Use Bash, Maven, and a JDK 11 or newer on the same computer as Chrome. Start the
 
 When the build finishes, open the printed URL, `http://127.0.0.1:8765/`, in Chrome. Use that exact address. The server listens only on your computer. Keep the launcher terminal open and press Ctrl+C there to stop the server. If port 8765 is already in use, stop the application using that port before starting the dashboard.
 
-- **Run both** collects JVM timing, GC metrics, and a JFR recording, then measures the production GWT bundle in the open Chrome tab.
-- **Run JVM** collects the same JVM measurements and profiles without browser timings.
-- **Run GWT** measures the production GWT bundle in Chrome without running JMH.
+- **Run both** collects the JVM timing baseline, GC metrics, and per-workload JVM CPU/allocation profiles. It then measures the production GWT bundle and collects a separate Chrome CPU profile for each workload.
+- **Run JVM** collects JVM timings, GC metrics, and per-workload CPU/allocation profiles without browser timings.
+- **Run GWT** measures the production GWT bundle and collects per-workload Chrome CPU profiles without running JMH.
 
-Select 1,000 objects, 10,000 objects, or both. Warmups (1 to 10) and measured iterations (1 to 20) apply to the JVM baseline and Chrome timings. GC and JFR profiling use their own shorter settings. Only one run can be active. Keep the Chrome tab open and visible through the browser stage. If the browser does not submit results within five minutes of that stage starting, the dashboard reports a failure and keeps any completed JVM results.
+Select 1,000 objects, 10,000 objects, or both. Warmups (1 to 10) and measured iterations (1 to 20) apply to the JVM baseline and Chrome timings. Diagnostic profiles run separately from those timings; JVM profiles use short JMH trials and Chrome samples one second per serialize/deserialize workload. Only one run can be active. Keep the Chrome tab open and visible through both browser stages. If Chrome profiling is unavailable or the browser does not submit every profile within five minutes, the dashboard reports the missing profiles and keeps the timings and profiles already collected.
 
-The report shows JVM and Chrome results separately. Compare serialization and deserialization at the same list size to find which scenarios to investigate. JSON length is in characters. Use the mixed workload allocation and GC metrics and the JFR deserialization recording to investigate JVM bottlenecks. For Chrome, capture a separate DevTools Performance recording when you need to attribute a slowdown to specific functions or garbage collection. Treat timing differences as leads and check profile stacks before reporting a cause.
+The report shows timings and a **Code hotspots** section. Filter hotspot profiles by runtime, operation, scenario, and list size. Each method row shows self samples (where samples end) and inclusive samples (samples on that method's call path), both as counts and percentages of all collected samples. Inclusive counts overlap across rows. Unmapped/external samples stay in the denominator. Fewer than 100 samples are marked exploratory. JVM source lines are sampled locations; GWT source lines are Java declaration locations resolved from the exact compiled symbol map. JVM allocation sites are weighted sampling estimates, not exact totals. GWT allocation profiling is unavailable. Compare serialization with serialization and deserialization with deserialization at the same list size. JSON length is in characters. Treat timing differences as leads; use call paths and allocation samples as evidence before reporting a cause. If browser sampling is unsupported, timings are still saved and the report explains why source-level GWT profiles are absent.
 
-Reports and logs are saved under `target/performance-reports/<run-id>/`. The dashboard links available raw artifacts, including JMH and GC JSON, payload CSVs, JFR, process logs, and browser JSON. If a stage fails, the progress panel identifies it and the report keeps available results. **Clear report** resets the page and preserves the saved files. **Rerun** uses the last run mode and the current settings and writes to a new directory. After a server restart, previous runs are available as files in the report directory.
+Reports and logs are saved under `target/performance-reports/<run-id>/`. The dashboard links summaries and raw artifacts, including JMH and GC JSON, payload CSVs, JVM JFR files, Chrome traces, the exact GWT symbol map, and process logs. If a profile fails, the report identifies the workload and keeps available timings and profiles. **Clear report** resets the page and preserves the saved files. **Rerun** uses the last run mode and current settings and writes to a new directory. After a server restart, previous runs are available as files in the report directory.
 
 ## Run the full benchmark set
 
@@ -30,7 +30,7 @@ From the repository root, run:
 ./scripts/run-performance-benchmarks.sh
 ```
 
-The script builds the JMH jar and optimized GWT bundle, runs all JVM scenarios at both configured sizes in both JMH modes, records payload lengths, and captures separate GC and JFR profiles. It writes a timestamped report folder under `target/performance-reports/`. It also copies the production GWT page into that folder and writes Chrome instructions there. The browser timings still require a manual Chrome run; save its downloaded JSON report into the same run folder.
+The script builds the JMH jar and both optimized GWT bundles, runs all JVM scenarios at both configured sizes in both JMH modes, records payload lengths, and captures separate GC and per-workload JFR profiles. It writes a timestamped report folder under `target/performance-reports/`. The standalone script does not launch Chrome; use the dashboard when you also need browser timings and Chrome CPU profiles.
 
 ## JVM (JMH)
 
@@ -71,7 +71,7 @@ python3 -m http.server 8000 --directory domino-jackson-benchmarks/target/domino-
 
 Open `http://localhost:8000/` in Chrome. The URL accepts `size`, `warmups`, and `iterations`, for example `?size=10000&warmups=3&iterations=10`. The page reports average milliseconds per list, JSON character count, and separate write/read objects per second, and downloads a JSON report. Record Chrome version, OS/CPU, JDK used to compile, and URL parameters with the report.
 
-Use Chrome DevTools Performance to capture a separate profile after collecting the baseline. Inspect hot functions and allocation/GC evidence; wall time alone does not identify a cause. Compare scenarios at the same size and report serialize and deserialize separately.
+Use the local dashboard for the compiled diagnostic profile module and automatic symbol mapping. Chrome's self-profiler API is feature-detected; if unavailable or denied, the timing report is still retained and the profile workload is marked failed. Inspect mapped methods and call paths; wall time alone does not identify a cause. Compare scenarios at the same size and report serialize and deserialize separately.
 
 ## Report format
 

@@ -29,10 +29,13 @@ const stageLabels = new Map([
   ["gc", "Mixed workload GC profile"],
   ["jfr", "Mixed deserialization JFR profile"],
   ["browser", "GWT browser timings"],
+  ["browser-profile", "GWT CPU profiles"],
 ]);
 const jvmStages = ["build", "jvm", "payload", "gc", "jfr"];
 const artifactLabels = new Map([
   ["jvm-results.json", "JMH baseline JSON"],
+  ["jvm-hotspots.json", "JVM source-attributed hotspot summaries"],
+  ["browser-hotspots.json", "GWT source-attributed hotspot summaries"],
   ["mixed-gc-results.json", "Mixed workload GC results JSON"],
   ["read-mixed.jfr", "Mixed deserialization JFR recording"],
   ["browser-results.json", "GWT browser results JSON"],
@@ -61,6 +64,12 @@ let browserFrame;
 let visibleStage;
 let loadingFrame = false;
 let browserIssue = "";
+let browserFrameStage;
+let profileQueue = [];
+let processingProfileQueue = false;
+let profileQueueGeneration = 0;
+let profileSeen = new Set();
+let hotspotProfiles = [];
 
 function isRunning() {
   return starting || currentRun?.status === "running";
@@ -125,18 +134,26 @@ function removeBrowserFrame() {
   browserFrame?.remove();
   browserFrame = undefined;
   browserIssue = "";
+  browserFrameStage = undefined;
 }
 
 function resetReport() {
   byId("report").hidden = true;
   byId("empty-report").hidden = false;
-  for (const id of ["run-summary", "highlight-list", "artifacts", "report-path", "profile-notes"]) {
+  for (const id of ["run-summary", "highlight-list", "artifacts", "report-path", "profile-notes", "hotspot-tables"]) {
     byId(id).replaceChildren();
   }
-  for (const id of ["jvm-results", "browser-results", "gc-results"]) {
+  for (const id of ["jvm-results", "browser-results", "gc-results", "hotspot-results"]) {
     byId(id).hidden = true;
-    byId(id).querySelector("tbody").replaceChildren();
+    byId(id).querySelector("tbody")?.replaceChildren();
   }
+  for (const id of ["hotspot-runtime", "hotspot-operation", "hotspot-scenario", "hotspot-size"]) {
+    if (byId(id)) byId(id).value = "";
+  }
+  byId("hotspot-coverage").textContent = "";
+  byId("hotspot-status").textContent = "";
+  byId("no-hotspots").hidden = true;
+  hotspotProfiles = [];
   byId("highlights").hidden = true;
   showMessage("report-error", "");
 }
@@ -164,6 +181,10 @@ async function startRun(mode) {
 
   starting = true;
   updateControls();
+  profileQueue = [];
+  profileSeen = new Set();
+  processingProfileQueue = false;
+  profileQueueGeneration++;
   showMessage("run-error", "");
   status("Starting benchmark…", "running");
   try {
@@ -220,17 +241,31 @@ async function pollRun(previous) {
 }
 
 function applySnapshot(run) {
+  const previous = currentRun;
+  const stageOrder = { build: 0, jvm: 1, payload: 2, gc: 3, jfr: 4, browser: 5,
+    "browser-profile": 6, complete: 7 };
+  if (previous?.runId === run.runId) {
+    if (previous.status !== "running" && run.status !== previous.status) return;
+    if (previous.status === "running" && run.status === "running"
+        && (stageOrder[run.stage] ?? -1) < (stageOrder[previous.stage] ?? -1)) return;
+    if (previous.stage === "browser-profile" && run.stage === "browser-profile"
+        && (run.browserProfileReceived || 0) < (previous.browserProfileReceived || 0)) return;
+  }
   currentRun = run;
   updateControls();
   const stage = stageLabels.get(run.stage) || run.stage;
   const messages = {
-    running: stage + " in progress…",
+    running: run.stage === "browser-profile"
+      ? "GWT CPU profiles received " + (run.browserProfileReceived || 0) + " / "
+        + (run.browserProfileExpected || 0) + (run.browserProfileWorkload ? " · " + run.browserProfileWorkload : "")
+      : stage + " in progress…",
     complete: "Run complete.",
-    partial: "Partial report. " + stage + " stopped.",
+    partial: run.stage === "complete" ? "Partial report. Some profiles could not be collected."
+      : "Partial report. " + stage + " stopped.",
     failed: "Run stopped at " + stage + ".",
   };
   status(messages[run.status], run.status);
-  showMessage("run-error", [run.error || (run.stage === "browser" && browserIssue),
+  showMessage("run-error", [run.error || ((run.stage === "browser" || run.stage === "browser-profile") && browserIssue),
     run.exitCode > 0 ? "Process exit code " + run.exitCode + "." : ""]
     .filter(Boolean).join(" "));
   updateStages(run);
@@ -239,8 +274,11 @@ function applySnapshot(run) {
   if (log.textContent !== run.outputTail) log.textContent = run.outputTail;
 
   if (run.status === "running") {
-    if (run.stage === "browser" && run.mode !== "JVM" && !browserFrame && !loadingFrame) {
-      prepareBrowserFrame(run);
+    if (browserFrame && browserFrameStage !== run.stage
+        && (run.stage === "browser" || run.stage === "browser-profile")) removeBrowserFrame();
+    if (run.mode !== "JVM" && !browserFrame && !loadingFrame
+        && (run.stage === "browser" || run.stage === "browser-profile")) {
+      prepareBrowserFrame(run, run.stage);
     }
     pollLater(run);
   } else {
@@ -255,16 +293,21 @@ function updateStages(run) {
   if (key === visibleStage) return;
   visibleStage = key;
   const list = byId("stages");
-  const stages = [...(run.mode === "GWT" ? [] : jvmStages), ...(run.mode === "JVM" ? [] : ["browser"])];
+  const stages = [...(run.mode === "GWT" ? [] : jvmStages),
+    ...(run.mode === "JVM" ? [] : ["browser", "browser-profile"])];
   const active = stages.indexOf(run.stage);
   const items = stages.map((step, index) => {
-    const complete = run.status === "complete" || index < active;
+    const complete = run.status === "complete" || run.stage === "complete" || index < active;
     const isActive = index === active;
     let state = "Pending";
-    if (complete) state = "Done";
+    const profileError = step === "browser-profile" && run.stage === "complete" && run.browserProfileError;
+    if (profileError && !run.browserProfileReceived) state = "Unavailable";
+    else if (profileError || (step === "browser-profile" && run.browserProfileFailures?.length)) state = "Partial";
+    else if (complete) state = "Done";
     else if (isActive) state = run.status === "running" ? "In progress" : "Stopped";
     const item = makeElement("li", stageLabels.get(step) + " · " + state);
-    if (complete) item.dataset.state = "done";
+    if (state === "Done") item.dataset.state = "done";
+    if (state === "Partial" || state === "Unavailable") item.dataset.state = "failed";
     if (isActive) item.setAttribute("aria-current", "step");
     return item;
   });
@@ -272,23 +315,34 @@ function updateStages(run) {
   list.hidden = false;
 }
 
-async function prepareBrowserFrame(run) {
+async function prepareBrowserFrame(run, stage) {
   loadingFrame = true;
   try {
-    await request("/gwt/");
-    if (!isBrowserStage(run.runId)) return;
+    const profile = stage === "browser-profile";
+    if (profile && !run.browserProfilePermutation) {
+      browserIssue = run.browserProfileError || "GWT profile assets are unavailable in this build.";
+      showMessage("run-error", browserIssue);
+      return;
+    }
+    const page = profile
+      ? "/gwt-profile/" + run.runId + "/" + run.browserProfilePermutation + "/"
+      : "/gwt/";
+    await request(page);
+    if (!isBrowserRunStage(run.runId, stage)) return;
     const query = new URLSearchParams({
       runId: run.runId, sizes: run.sizes.join(","), warmups: run.warmups, iterations: run.iterations,
     });
     browserIssue = "";
     showMessage("run-error", "");
     browserFrame = document.createElement("iframe");
-    browserFrame.title = "GWT benchmark runner";
-    browserFrame.src = "/gwt/?" + query;
+    browserFrameStage = stage;
+    browserFrame.title = profile ? "GWT CPU profile runner" : "GWT benchmark runner";
+    browserFrame.src = page + "?" + query;
     byId("browser-frame").append(browserFrame);
   } catch (error) {
-    if (isBrowserStage(run.runId)) {
-      browserIssue = "Could not load the GWT benchmark. " + error.message;
+    if (isBrowserRunStage(run.runId, stage)) {
+      browserIssue = "Could not load the GWT " + (stage === "browser-profile" ? "profile" : "benchmark")
+        + ". " + error.message;
       showMessage("run-error", browserIssue);
     }
   } finally {
@@ -296,9 +350,9 @@ async function prepareBrowserFrame(run) {
   }
 }
 
-function isBrowserStage(runId) {
+function isBrowserRunStage(runId, stage) {
   return currentRun?.runId === runId && currentRun.status === "running"
-    && currentRun.stage === "browser" && currentRun.mode !== "JVM";
+    && currentRun.stage === stage && currentRun.mode !== "JVM";
 }
 
 function inRange(number, maximum) {
@@ -328,37 +382,106 @@ function validBrowserRows(rows, run) {
   });
 }
 
-window.addEventListener("message", async event => {
-  if (event.origin !== location.origin || !browserFrame || event.source !== browserFrame.contentWindow
-      || uploading) return;
-  const message = event.data;
-  if (!message || typeof message !== "object" || Array.isArray(message) || Object.keys(message).length !== 3
-      || message.type !== "benchmark-results" || !isBrowserStage(message.runId)) return;
-  const run = currentRun;
-  if (!validBrowserRows(message.results, run)) return;
+function profileMessage(message, run) {
+  if (!message || typeof message !== "object" || Array.isArray(message)
+      || message.type !== "benchmark-profile" || message.runId !== run.runId
+      || !scenarios.has(message.scenario)
+      || !["serialize", "deserialize"].includes(message.operation)
+      || !Number.isInteger(message.size) || !run.sizes.includes(message.size)) return undefined;
+  const key = rowKey(message.scenario, message.size) + "/" + message.operation;
+  if (profileSeen.has(key)) return undefined;
+  if (typeof message.error === "string") {
+    if (Object.keys(message).length !== 6 || !message.error.trim() || message.error.length > 512) return undefined;
+    return { key, body: { scenario: message.scenario, operation: message.operation,
+      size: message.size, error: message.error } };
+  }
+  if (Object.keys(message).length !== 7 || message.permutation !== run.browserProfilePermutation
+      || !message.trace || typeof message.trace !== "object" || Array.isArray(message.trace)) return undefined;
+  return { key, body: { scenario: message.scenario, operation: message.operation,
+    size: message.size, permutation: message.permutation, trace: message.trace } };
+}
 
+window.addEventListener("message", event => {
+  if (event.origin !== location.origin || !browserFrame || event.source !== browserFrame.contentWindow) return;
+  const message = event.data;
+  const run = currentRun;
+  if (!run || message?.runId !== run.runId) return;
+  if (message.type === "benchmark-results") {
+    if (uploading || !isBrowserRunStage(run.runId, "browser")
+        || Object.keys(message).length !== 3 || !validBrowserRows(message.results, run)) return;
+    saveBrowserReport(run, message.results);
+    return;
+  }
+  if (!isBrowserRunStage(run.runId, "browser-profile")) return;
+  const accepted = profileMessage(message, run);
+  if (!accepted) return;
+  profileSeen.add(accepted.key);
+  profileQueue.push({ ...accepted, runId: run.runId });
+  processProfileQueue();
+});
+
+async function saveBrowserReport(run, results) {
   uploading = true;
   try {
     const response = await request(runUrl(run.runId) + "/browser-report", jsonOptions({
-      results: message.results,
+      results,
       userAgent: navigator.userAgent.slice(0, 512),
     }));
     const result = await response.json();
-    if (isBrowserStage(run.runId) && result.runId === run.runId) applySnapshot(result);
+    if (currentRun?.runId === run.runId && result.runId === run.runId) applySnapshot(result);
   } catch (error) {
-    if (isBrowserStage(run.runId)) {
+    if (isBrowserRunStage(run.runId, "browser")) {
       browserIssue = "Could not save the GWT report. " + error.message;
       showMessage("run-error", browserIssue);
     }
   } finally {
     uploading = false;
   }
-});
+}
+
+async function processProfileQueue() {
+  if (processingProfileQueue) return;
+  processingProfileQueue = true;
+  const generation = profileQueueGeneration;
+  while (generation === profileQueueGeneration && profileQueue.length) {
+    const item = profileQueue.shift();
+    if (currentRun?.runId !== item.runId || currentRun.stage !== "browser-profile") continue;
+    try {
+      const response = await request(runUrl(item.runId) + "/browser-profile", jsonOptions(item.body));
+      const result = await response.json();
+      if (currentRun?.runId === item.runId && result.runId === item.runId) applySnapshot(result);
+    } catch (error) {
+      const fallback = { scenario: item.body.scenario, operation: item.body.operation,
+        size: item.body.size, error: ("Could not upload Chrome profile: " + error.message).slice(0, 500) };
+      try {
+        const response = await request(runUrl(item.runId) + "/browser-profile", jsonOptions(fallback));
+        const result = await response.json();
+        if (currentRun?.runId === item.runId && result.runId === item.runId) applySnapshot(result);
+      } catch (fallbackError) {
+        browserIssue = "Could not save a GWT profile. " + fallbackError.message;
+        showMessage("run-error", browserIssue);
+      }
+    }
+  }
+  if (generation === profileQueueGeneration) processingProfileQueue = false;
+}
+
+function artifactLabel(name) {
+  if (artifactLabels.has(name)) return artifactLabels.get(name);
+  if (/^jvm-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)-(serialize|deserialize)\.jfr$/.test(name)) {
+    return "JVM raw profile · " + name.slice("jvm-profile-".length).replaceAll("-", " ");
+  }
+  if (/^gwt-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)-(serialize|deserialize)\.json$/.test(name)) {
+    return "GWT raw trace · " + name.slice("gwt-profile-".length, -".json".length).replaceAll("-", " ");
+  }
+  if (/^gwt-profile-[0-9A-F]{32}\.symbolMap$/.test(name)) return "GWT diagnostic symbol map";
+  return undefined;
+}
 
 function presentArtifacts(run) {
-  const names = run.artifacts.filter(name => artifactLabels.has(name));
+  const names = run.artifacts.filter(name => artifactLabel(name));
   const links = names.map(name => {
-    const link = makeElement("a", artifactLabels.get(name));
+    const link = makeElement("a", artifactLabel(name));
     link.href = artifactUrl(run.runId, name);
     link.title = name;
     const entry = makeElement("li");
@@ -396,6 +519,9 @@ async function readResultFiles(run) {
     const data = name.endsWith(".json") ? await response.json() : await response.text();
     if ((name === "jvm-results.json" || name === "mixed-gc-results.json") && !Array.isArray(data)) {
       throw new Error("Expected JMH result rows.");
+    }
+    if ((name === "jvm-hotspots.json" || name === "browser-hotspots.json") && !Array.isArray(data)) {
+      throw new Error("Expected source-attributed hotspot rows.");
     }
     if (name === "browser-results.json" && !validBrowserRows(data?.results, run)) {
       throw new Error("Expected GWT result rows.");
@@ -478,6 +604,163 @@ function gcRows(run, source) {
   return rows;
 }
 
+function populateFilter(selectId, values, formatter = value => value) {
+  const select = byId(selectId);
+  const selected = select.value;
+  select.replaceChildren(new Option("All", ""), ...values.map(value => new Option(formatter(value), String(value))));
+  if ([...select.options].some(option => option.value === selected)) select.value = selected;
+}
+
+function renderHotspotProfile(profile) {
+  const card = makeElement("article");
+  card.className = "hotspot-profile";
+  const title = [profile.runtime, scenarios.get(profile.scenario) || profile.scenario,
+    profile.operation === "serialize" ? "Serialize" : "Deserialize", format(profile.size, integers)].join(" · ");
+  card.append(makeElement("h4", title));
+
+  const sampleCount = Number.isFinite(profile.sampleCount) ? profile.sampleCount : 0;
+  const libraryCount = Number.isFinite(profile.librarySampleCount) ? profile.librarySampleCount : 0;
+  const unmappedCount = Number.isFinite(profile.unmappedSampleCount)
+    ? profile.unmappedSampleCount : Math.max(0, sampleCount - libraryCount);
+  const mappedPercent = sampleCount ? libraryCount * 100 / sampleCount : 0;
+  const unmappedPercent = sampleCount ? unmappedCount * 100 / sampleCount : 0;
+  card.append(makeElement("p", "Library-attributed samples: " + libraryCount + " / " + sampleCount
+    + " (" + format(mappedPercent) + "%). Unmapped or external samples: " + unmappedCount
+    + " / " + sampleCount + " (" + format(unmappedPercent) + "%)."));
+  card.lastElementChild.className = "hotspot-detail";
+  if (sampleCount < 100) {
+    const note = makeElement("p", "Exploratory only: fewer than 100 samples were collected.");
+    note.className = "hotspot-exploratory";
+    card.append(note);
+  }
+  const methods = HotspotView.methodRows(profile);
+  if (methods.length) {
+    card.append(makeElement("p", "Self counts show where a sample ended. Inclusive counts include that method's callers and overlap across rows. Percentages use all samples."));
+    card.lastElementChild.className = "hotspot-detail";
+    const table = makeElement("table");
+    const head = makeElement("thead");
+    const header = makeElement("tr");
+    ["Method", "Source location", "Self samples", "Inclusive samples", "Example call path"].forEach((label, index) => {
+      const th = makeElement("th", label);
+      th.scope = "col";
+      if (index === 2 || index === 3) th.className = "numeric";
+      header.append(th);
+    });
+    head.append(header);
+    const body = makeElement("tbody");
+    for (const method of methods) {
+      const row = makeElement("tr");
+      row.append(makeElement("th", (method.className || "") + "." + (method.methodName || "")
+        + (method.methodDescriptor || "")));
+      row.lastElementChild.scope = "row";
+      const source = (method.sourcePath || "Source line unavailable")
+        + (Number.isInteger(method.sourceLine) ? ":" + method.sourceLine : "");
+      const sourceCell = makeElement("td", method.sourceLabel + ": " + source);
+      sourceCell.title = method.sourceLabel;
+      row.append(sourceCell);
+      const selfCell = makeElement("td", method.selfSamples + " / " + sampleCount
+        + " (" + format(method.selfPercent) + "%)");
+      selfCell.className = "numeric";
+      const inclusiveCell = makeElement("td", method.inclusiveSamples + " / " + sampleCount
+        + " (" + format(method.inclusivePercent) + "%)");
+      inclusiveCell.className = "numeric";
+      row.append(selfCell, inclusiveCell);
+      row.append(makeElement("td", Array.isArray(method.exampleStack) ? method.exampleStack.join(" → ") : ""));
+      body.append(row);
+    }
+    table.append(head, body);
+    const wrapper = makeElement("div");
+    wrapper.className = "table-scroll";
+    wrapper.setAttribute("role", "region");
+    wrapper.setAttribute("aria-label", title + " source methods");
+    wrapper.tabIndex = 0;
+    wrapper.append(table);
+    card.append(wrapper);
+  } else {
+    card.append(makeElement("p", "No Domino Jackson method was attributed in this profile. Check the unmapped share and raw trace."));
+  }
+
+  if (profile.runtime === "JVM") {
+    const allocations = Array.isArray(profile.allocations) ? profile.allocations : [];
+    card.append(makeElement("h5", "Sampled allocation sites"));
+    if (profile.allocationAvailable && allocations.length) {
+      card.append(makeElement("p", "Weighted sampled estimates, not exact allocation totals."));
+      card.lastElementChild.className = "hotspot-detail";
+      const list = makeElement("ul");
+      allocations.forEach(allocation => {
+        const site = (allocation.className || "") + "." + (allocation.methodName || "")
+          + (allocation.methodDescriptor || "")
+          + (allocation.sourcePath ? " · " + allocation.sourcePath : "")
+          + (Number.isInteger(allocation.sourceLine) ? ":" + allocation.sourceLine : "");
+        list.append(makeElement("li", (allocation.allocatedType || "Object") + " at " + site
+          + " — estimated " + format(allocation.estimatedBytes, integers) + " bytes from "
+          + format(allocation.sampleCount, integers) + " samples"));
+      });
+      card.append(list);
+    } else {
+      card.append(makeElement("p", "Allocation sampling was unavailable for this JVM profile."));
+      card.lastElementChild.className = "hotspot-detail";
+    }
+  } else {
+    card.append(makeElement("p", "GWT allocation profiling is unavailable; this profile reports CPU samples only."));
+    card.lastElementChild.className = "hotspot-detail";
+  }
+  return card;
+}
+
+function renderHotspots(run, profiles, profileErrors) {
+  hotspotProfiles = profiles;
+  const section = byId("hotspot-results");
+  section.hidden = false;
+  const statuses = [];
+  const jvmExpected = run.sizes.length * scenarios.size * 2;
+  const jvmProfiles = profiles.filter(profile => profile.runtime === "JVM").length;
+  if (run.mode !== "GWT") {
+    statuses.push("JVM profiles: " + jvmProfiles + " / " + jvmExpected + " summarized.");
+    if (run.jvmProfileError) statuses.push(run.jvmProfileError);
+    if (run.jvmProfileFailures?.length) statuses.push("Failed JVM workloads: " + run.jvmProfileFailures.join(", ") + ".");
+  }
+  if (run.mode !== "JVM") {
+    const expected = run.browserProfileExpected ?? jvmExpected;
+    statuses.push("GWT profiles: " + (run.browserProfileReceived || 0) + " / " + expected + " workloads received.");
+    if (run.browserProfileError) statuses.push("GWT profiling unavailable or incomplete: " + run.browserProfileError + ".");
+    if (run.browserProfileFailures?.length) statuses.push("Failed GWT workloads: " + run.browserProfileFailures.join(", ") + ".");
+    if (profileErrors.length) statuses.push("Capture or upload messages: " + profileErrors.join("; "));
+  }
+  if (!profiles.length) statuses.push("No source-attributed hotspot summaries were saved.");
+  byId("hotspot-status").textContent = statuses.join(" ");
+
+  const allSamples = profiles.reduce((sum, profile) => sum + (Number.isFinite(profile.sampleCount) ? profile.sampleCount : 0), 0);
+  const allLibrary = profiles.reduce((sum, profile) => sum + (Number.isFinite(profile.librarySampleCount) ? profile.librarySampleCount : 0), 0);
+  const allUnmapped = profiles.reduce((sum, profile) => sum + (Number.isFinite(profile.unmappedSampleCount)
+    ? profile.unmappedSampleCount : Math.max(0, (profile.sampleCount || 0) - (profile.librarySampleCount || 0))), 0);
+  byId("hotspot-coverage").textContent = profiles.length
+    ? "Combined coverage: " + allLibrary + " of " + allSamples + " samples map to library methods; "
+      + allUnmapped + " are unmapped or outside the library. Inclusive method counts overlap."
+    : "Profiles can be unavailable when Chrome does not support sampling or the diagnostic build is missing.";
+
+  populateFilter("hotspot-scenario", [...new Set(profiles.map(profile => profile.scenario))],
+    value => scenarios.get(value) || value);
+  populateFilter("hotspot-size", [...new Set(profiles.map(profile => profile.size))].sort((a, b) => a - b),
+    value => format(value, integers));
+  renderHotspotSelection();
+}
+
+function renderHotspotSelection() {
+  const filtered = HotspotView.filterProfiles(hotspotProfiles, {
+    runtime: byId("hotspot-runtime").value,
+    operation: byId("hotspot-operation").value,
+    scenario: byId("hotspot-scenario").value,
+    size: byId("hotspot-size").value,
+  });
+  byId("no-hotspots").hidden = filtered.length > 0;
+  byId("hotspot-tables").replaceChildren(...filtered.map(renderHotspotProfile));
+}
+
+for (const id of ["hotspot-runtime", "hotspot-operation", "hotspot-scenario", "hotspot-size"]) {
+  byId(id).addEventListener("change", renderHotspotSelection);
+}
+
 function timingCells(row) {
   return [
     scenarios.get(row.scenario), format(row.size, integers),
@@ -518,7 +801,7 @@ function presentHighlights(run, jvm, gwt) {
   const hasJfr = run.artifacts.includes("read-mixed.jfr");
   const evidence = [];
   if (hasJfr) evidence.push("Use the JFR recording to inspect CPU and allocation stacks for mixed deserialization.");
-  if (gwt.length) evidence.push("Record a separate Chrome DevTools Performance trace to investigate browser hot spots.");
+  if (gwt.length) evidence.push("Use the source-attributed CPU profiles below to investigate browser hot spots.");
   if (findings.length) evidence.unshift("Elapsed time identifies candidates for investigation. Profile evidence is needed to attribute a cause.");
   byId("highlight-list").replaceChildren(...findings.map(item => makeElement("li", item)));
   byId("profile-notes").textContent = evidence.join(" ");
@@ -543,4 +826,29 @@ async function renderReport(run) {
   renderRows("browser-results", browserRows.map(timingCells));
   renderRows("gc-results", gcRows(run, data.get("mixed-gc-results.json")));
   presentHighlights(run, jvm, browserRows);
+  const profiles = [
+    ...(data.get("jvm-hotspots.json") || []),
+    ...(data.get("browser-hotspots.json") || []),
+  ];
+  const profileErrors = await readBrowserProfileErrors(run);
+  if (currentRun !== run) return;
+  renderHotspots(run, profiles, profileErrors);
+}
+
+async function readBrowserProfileErrors(run) {
+  const failures = Array.isArray(run.browserProfileFailures) ? run.browserProfileFailures : [];
+  const errors = await Promise.all(failures.map(async key => {
+    const [size, scenario, operation] = key.split(":");
+    if (!run.sizes.includes(Number(size)) || !scenarios.has(scenario)
+        || !["serialize", "deserialize"].includes(operation)) return key;
+    const name = "gwt-profile-" + size + "-" + scenario + "-" + operation + ".json";
+    try {
+      const response = await request(artifactUrl(run.runId, name));
+      const data = await response.json();
+      return key + (typeof data.error === "string" ? ": " + data.error : "");
+    } catch (_) {
+      return key;
+    }
+  }));
+  return errors;
 }

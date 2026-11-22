@@ -10,15 +10,24 @@ if (exec 3<>/dev/tcp/127.0.0.1/8765) 2>/dev/null; then
   exit 1
 fi
 
-mvn -pl domino-jackson-benchmark-dashboard,domino-jackson-benchmarks-jvm -am -DskipTests package
+mvn -pl domino-jackson-benchmark-dashboard,domino-jackson-benchmarks-jvm,domino-jackson-benchmarks -am -DskipTests package
 
 VERSION="$(mvn -B -q -N -Dstyle.color=never help:evaluate -Dexpression=project.version -DforceStdout)"
 DASHBOARD_JAR="$PROJECT_ROOT/domino-jackson-benchmark-dashboard/target/domino-jackson-benchmark-dashboard-$VERSION.jar"
 GWT_DIR="$PROJECT_ROOT/domino-jackson-benchmarks/target/domino-jackson-benchmarks-$VERSION"
 GWT_ENTRY="$GWT_DIR/benchmark/benchmark.nocache.js"
+GWT_PROFILE_ENTRY="$PROJECT_ROOT/domino-jackson-benchmarks/target/gwt-profile/benchmark_profile/benchmark_profile.nocache.js"
+GWT_PROFILE_MAP_DIR="$PROJECT_ROOT/domino-jackson-benchmarks/target/gwt/deploy/benchmark_profile/symbolMaps"
 
-if [[ ! -f "$DASHBOARD_JAR" || ! -f "$GWT_ENTRY" ]]; then
-  echo "Could not find the packaged dashboard jar or compiled GWT bundle for version $VERSION" >&2
+if [[ ! -f "$DASHBOARD_JAR" || ! -f "$GWT_ENTRY" || ! -f "$GWT_PROFILE_ENTRY" ]]; then
+  echo "Could not find the packaged dashboard jar or compiled timing/profile GWT bundles for version $VERSION" >&2
+  exit 1
+fi
+shopt -s nullglob
+GWT_PROFILE_MAPS=("$GWT_PROFILE_MAP_DIR"/*.symbolMap)
+shopt -u nullglob
+if (( ${#GWT_PROFILE_MAPS[@]} == 0 )); then
+  echo "Could not find the GWT diagnostic symbol map in $GWT_PROFILE_MAP_DIR" >&2
   exit 1
 fi
 

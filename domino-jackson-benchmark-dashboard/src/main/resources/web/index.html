@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Domino Jackson Benchmark Dashboard</title>
   <link rel="stylesheet" href="/dashboard.css">
+  <script src="/hotspot-view.js" defer></script>
   <script src="/dashboard.js" defer></script>
 </head>
 <body>
@@ -116,6 +117,32 @@
               <tbody></tbody>
             </table>
           </div>
+        </section>
+        <section id="hotspot-results" aria-labelledby="hotspot-title" hidden>
+          <h3 id="hotspot-title">Code hotspots</h3>
+          <p id="hotspot-status" class="hint" role="status"></p>
+          <p id="hotspot-coverage" class="hint"></p>
+          <div class="hotspot-filters" aria-label="Hotspot filters">
+            <label for="hotspot-runtime">Runtime
+              <select id="hotspot-runtime">
+                <option value="">All</option><option value="JVM">JVM</option><option value="GWT">GWT</option>
+              </select>
+            </label>
+            <label for="hotspot-operation">Operation
+              <select id="hotspot-operation">
+                <option value="">All</option><option value="serialize">Serialize</option>
+                <option value="deserialize">Deserialize</option>
+              </select>
+            </label>
+            <label for="hotspot-scenario">Scenario
+              <select id="hotspot-scenario"><option value="">All</option></select>
+            </label>
+            <label for="hotspot-size">List size
+              <select id="hotspot-size"><option value="">All</option></select>
+            </label>
+          </div>
+          <p id="no-hotspots" class="hint" hidden>No profiles match these filters.</p>
+          <div id="hotspot-tables"></div>
         </section>
         <section aria-labelledby="artifacts-title">
           <h3 id="artifacts-title">Saved files</h3>

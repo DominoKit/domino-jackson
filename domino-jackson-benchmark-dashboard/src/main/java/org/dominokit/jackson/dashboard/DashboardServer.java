@@ -47,6 +47,8 @@ public final class DashboardServer implements AutoCloseable {
           "index.html",
           "/dashboard.css",
           "dashboard.css",
+          "/hotspot-view.js",
+          "hotspot-view.js",
           "/dashboard.js",
           "dashboard.js");
   private static final Map<String, String> WEB_TYPES =
