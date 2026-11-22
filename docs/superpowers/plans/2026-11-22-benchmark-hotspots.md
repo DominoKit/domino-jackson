@@ -117,7 +117,7 @@ Run: `mvn -B -pl domino-jackson-benchmarks-jvm -am -DskipTests package`, then `b
 - Exact API: `ProfileWorkloadPlan.forSizes(List<Integer> sizes)` returns immutable ordered `ProfileWorkloadPlan.ProfileWorkload` values with `getSize()`, `getScenario()`, and `getOperation()`; order is selected size, six scenario order from the dashboard, serialize then deserialize. `ProfileBenchmarkEntryPoint` executes only the operation selected for the current item.
 - Capture contract: read `runId`, `sizes`, `warmups`, and `iterations` from query parameters; prepare fixture once per scenario/size; execute the configured warmups outside capture; then run only the requested operation for one second at a requested sample interval of 10 ms and a maximum trace buffer of 3,000 samples.
 
-The profile page is served at `/gwt-profile/`; its GWT module name is `org.dominokit.jackson.benchmarks.BenchmarkProfile` and short name is `benchmark-profile`. `DashboardServer` sends `Document-Policy: js-profiling` only for this route.
+The profile page is served from `/gwt-profile/<run-id>/<strong-name>/`; its GWT module name is `org.dominokit.jackson.benchmarks.BenchmarkProfile` and identifier-safe short name is `benchmark_profile`. The script resource is `benchmark_profile.nocache.js`. `DashboardServer` sends `Document-Policy: js-profiling` only for the profile page route, and only serves a validated run ID and generated strong name.
 
 - [ ] **Step 1: Add failing workload-plan tests**
 
