@@ -74,8 +74,8 @@ Run: `mvn -B -pl domino-jackson-benchmarks-jvm -Dtest=JfrProfileAnalyzerTest tes
 
 **Interfaces:**
 - Consumes: Task 1 analyzer; existing six JMH methods (`write/read` × numeric, text-enum, temporal, containers, nested, mixed); selected sizes.
-- Produces: `profiles/jvm/<size>/<scenario>/<operation>/<jmh-trial-id>/profile.jfr`, `jvm-hotspots.json`, and explicit profile stage/workload progress. Keep existing `read-mixed.jfr` available during transition or replace it only after the new artifact is verified and documented.
-- Script contract: emit `DASHBOARD_PROFILE_WORKLOAD=<size>:<scenario>:<operation>`. After all invocations, run `ProfileReportWriter` from the shaded JMH jar with `<profileRoot> <outputJson>`; it discovers each nested JMH trial directory.
+- Produces: `profiles/jvm/<size>/<scenario>/<operation>/<jmh-trial-id>/profile.jfr`, a root-level `jvm-profile-<size>-<scenario>-<operation>.jfr` copy for each profile, `jvm-hotspots.json`, and explicit profile stage/workload progress. Keep existing `read-mixed.jfr` available during transition or replace it only after the new artifact is verified and documented.
+- Script contract: emit `DASHBOARD_PROFILE_WORKLOAD=<size>:<scenario>:<operation>`. After all invocations, run `ProfileReportWriter` from the shaded JMH jar with `<profileRoot> <outputJson>`; it discovers each nested JMH trial directory. Copy each successful recording to the matching root-level artifact name for safe one-segment HTTP download links.
 
 - [ ] **Step 1: Add failing script tests for complete workload coverage and separate profile outputs**
 
@@ -91,7 +91,7 @@ Run each JMH invocation with its working directory set to that workload's server
 
 - [ ] **Step 4: Integrate stage/report artifact lifecycle**
 
-Add stable per-workload stage markers and allowlist only generated `jvm-hotspots.json` and known profile files. Keep single-run behavior, report path confinement, and existing JFR/GC outputs.
+Add stable per-workload stage markers and allowlist only generated `jvm-hotspots.json` and the strict `jvm-profile-<size>-<scenario>-<operation>.jfr` artifact pattern. Keep single-run behavior, report path confinement, and existing JFR/GC outputs.
 
 - [ ] **Step 5: Run focused tests and one-size JVM profile smoke**
 
