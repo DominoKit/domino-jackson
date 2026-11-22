@@ -77,23 +77,23 @@ Run: `mvn -B -pl domino-jackson-benchmarks-jvm -Dtest=JfrProfileAnalyzerTest tes
 - Produces: `profiles/jvm/<size>/<scenario>/<operation>/<jmh-trial-id>/profile.jfr`, a root-level `jvm-profile-<size>-<scenario>-<operation>.jfr` copy for each profile, `jvm-hotspots.json`, and explicit profile stage/workload progress. Keep existing `read-mixed.jfr` available during transition or replace it only after the new artifact is verified and documented.
 - Script contract: emit `DASHBOARD_PROFILE_WORKLOAD=<size>:<scenario>:<operation>`. After all invocations, run `ProfileReportWriter` from the shaded JMH jar with `<profileRoot> <outputJson>`; it discovers each nested JMH trial directory. Copy each successful recording to the matching root-level artifact name for safe one-segment HTTP download links.
 
-- [ ] **Step 1: Add failing script tests for complete workload coverage and separate profile outputs**
+- [x] **Step 1: Add failing script tests for complete workload coverage and separate profile outputs**
 
 Use a fake JMH executable to assert the script invokes each of the 12 benchmark methods for every selected size with the JFR profiler, uses the supplied run folder, emits workload progress markers, and leaves baseline JMH/GC invocation settings unchanged.
 
-- [ ] **Step 2: Run the focused script tests and confirm failure**
+- [x] **Step 2: Run the focused script tests and confirm failure**
 
 Run: `mvn -B -pl domino-jackson-benchmark-dashboard -Dtest=BenchmarkProfileScriptTest test`. Expected: profile invocations and output manifest are missing.
 
-- [ ] **Step 3: Add measurement-only JMH profile trials and analyzer invocation**
+- [x] **Step 3: Add measurement-only JMH profile trials and analyzer invocation**
 
 Run each JMH invocation with its working directory set to that workload's server-generated profile directory, then use `-prof 'jfr:configName=profile;stackDepth=64'` (JMH separates profiler options with semicolons). Keep profile output separate from baseline JSON. Use one 500 ms warmup, two one-second measurement iterations, and one fork. Invoke `ProfileReportWriter.write(profileRoot, outputJson)` once profiles finish; retain successful profiles if a method fails.
 
-- [ ] **Step 4: Integrate stage/report artifact lifecycle**
+- [x] **Step 4: Integrate stage/report artifact lifecycle**
 
 Add stable per-workload stage markers and allowlist only generated `jvm-hotspots.json` and the strict `jvm-profile-<size>-<scenario>-<operation>.jfr` artifact pattern. Keep single-run behavior, report path confinement, and existing JFR/GC outputs.
 
-- [ ] **Step 5: Run focused tests and one-size JVM profile smoke**
+- [x] **Step 5: Run focused tests and one-size JVM profile smoke**
 
 Run: `mvn -B -pl domino-jackson-benchmarks-jvm -am -DskipTests package`, then `bash scripts/run-performance-benchmarks.sh --sizes 1000 --warmups 1 --iterations 1`. Expected: all 12 workload profiles for size 1,000 are summarized with JFR evidence and source-attributed Domino Jackson rows. Existing baseline behavior remains unchanged.
 
