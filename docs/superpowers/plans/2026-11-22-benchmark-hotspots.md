@@ -113,11 +113,11 @@ Run: `mvn -B -pl domino-jackson-benchmarks-jvm -am -DskipTests package`, then `b
 
 **Interfaces:**
 - Consumes: selected sizes and the existing six generated benchmark mappers; Chrome `ProfilerTrace`; exact diagnostic permutation strong name and `.symbolMap`.
-- Produces: one raw parent message per profile `{type:"benchmark-profile",runId,scenario,operation,size,permutation,trace}`. The `permutation` is the diagnostic GWT strong name; `trace` is the self-profiler trace. Profile operation labels are `serialize`/`deserialize`, scenarios are `numeric`, `text-enum`, `temporal`, `containers`, `nested`, `mixed`.
-- Exact API: `ProfileWorkloadPlan.forSizes(List<Integer> sizes)` returns immutable ordered `ProfileWorkload` values with `getSize()`, `getScenario()`, and `getOperation()`; order is selected size, six scenario order from the dashboard, serialize then deserialize. `ProfileBenchmarkEntryPoint` executes only the operation selected for the current item.
+- Produces: one parent message per workload, success `{type:"benchmark-profile",runId,scenario,operation,size,permutation,trace}` or failure `{type:"benchmark-profile",runId,scenario,operation,size,error}`. The `permutation` is the diagnostic GWT strong name; `trace` is the self-profiler trace. Profile operation labels are `serialize`/`deserialize`, scenarios are `numeric`, `text-enum`, `temporal`, `containers`, `nested`, `mixed`.
+- Exact API: `ProfileWorkloadPlan.forSizes(List<Integer> sizes)` returns immutable ordered `ProfileWorkloadPlan.ProfileWorkload` values with `getSize()`, `getScenario()`, and `getOperation()`; order is selected size, six scenario order from the dashboard, serialize then deserialize. `ProfileBenchmarkEntryPoint` executes only the operation selected for the current item.
 - Capture contract: read `runId`, `sizes`, `warmups`, and `iterations` from query parameters; prepare fixture once per scenario/size; execute the configured warmups outside capture; then run only the requested operation for one second at a requested sample interval of 10 ms and a maximum trace buffer of 3,000 samples.
 
-The profile page is served at `/gwt-profile/`; its GWT module name is `org.dominokit.jackson.benchmarks.BenchmarkProfile` and short name is `benchmark-profile`.
+The profile page is served at `/gwt-profile/`; its GWT module name is `org.dominokit.jackson.benchmarks.BenchmarkProfile` and short name is `benchmark-profile`. `DashboardServer` sends `Document-Policy: js-profiling` only for this route.
 
 - [ ] **Step 1: Add failing workload-plan tests**
 
