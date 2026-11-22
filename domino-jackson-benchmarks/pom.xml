@@ -13,7 +13,51 @@
   </dependencies>
   <build><plugins>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><configuration><annotationProcessorPaths><path><groupId>org.dominokit</groupId><artifactId>domino-jackson-processor</artifactId><version>${project.version}</version></path></annotationProcessorPaths></configuration></plugin>
-    <plugin><groupId>net.ltgt.gwt.maven</groupId><artifactId>gwt-maven-plugin</artifactId><executions><execution><id>compile-browser-benchmark</id><phase>prepare-package</phase><goals><goal>compile</goal></goals></execution></executions><configuration><moduleName>org.dominokit.jackson.benchmarks.Benchmark</moduleName><moduleShortName>benchmark</moduleShortName></configuration></plugin>
+    <plugin>
+      <groupId>net.ltgt.gwt.maven</groupId>
+      <artifactId>gwt-maven-plugin</artifactId>
+      <executions>
+        <execution>
+          <id>compile-browser-benchmark</id>
+          <phase>prepare-package</phase>
+          <goals><goal>compile</goal></goals>
+          <configuration>
+            <moduleName>org.dominokit.jackson.benchmarks.Benchmark</moduleName>
+            <moduleShortName>benchmark</moduleShortName>
+          </configuration>
+        </execution>
+        <execution>
+          <id>compile-browser-profile</id>
+          <phase>prepare-package</phase>
+          <goals><goal>compile</goal></goals>
+          <configuration>
+            <moduleName>org.dominokit.jackson.benchmarks.BenchmarkProfile</moduleName>
+            <moduleShortName>benchmark_profile</moduleShortName>
+            <webappDirectory>${project.build.directory}/gwt-profile</webappDirectory>
+          </configuration>
+        </execution>
+      </executions>
+    </plugin>
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-resources-plugin</artifactId>
+      <executions>
+        <execution>
+          <id>copy-browser-profile-page</id>
+          <phase>prepare-package</phase>
+          <goals><goal>copy-resources</goal></goals>
+          <configuration>
+            <outputDirectory>${project.build.directory}/gwt-profile</outputDirectory>
+            <resources>
+              <resource>
+                <directory>src/main/webapp</directory>
+                <includes><include>profile.html</include></includes>
+              </resource>
+            </resources>
+          </configuration>
+        </execution>
+      </executions>
+    </plugin>
 
   </plugins></build>
 </project>

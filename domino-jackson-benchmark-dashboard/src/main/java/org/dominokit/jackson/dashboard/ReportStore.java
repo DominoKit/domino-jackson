@@ -22,14 +22,17 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -37,6 +40,14 @@ import java.util.stream.Stream;
 /** Access to report files written by the local benchmark processes. */
 final class ReportStore {
   private static final String BROWSER_REPORT = "browser-results.json";
+  static final String PROFILE_PAGE = "profile.html";
+  static final String PROFILE_SCRIPT = "benchmark_profile.nocache.js";
+  private static final String PROFILE_BUILD = "gwt-profile";
+  private static final Pattern PROFILE_PERMUTATION = Pattern.compile("[0-9A-F]{32}");
+  private static final Pattern SCRIPT_PERMUTATION =
+      Pattern.compile("var \\$strongName = '([0-9A-F]{32})';");
+  private static final Pattern PROFILE_MAP_ARTIFACT =
+      Pattern.compile("gwt-profile-([0-9A-F]{32})\\.symbolMap");
   private static final List<String> RESULTS =
       List.of(
           "jvm-results.json",
@@ -62,10 +73,13 @@ final class ReportStore {
 
   private final Path target;
   private final Path root;
+  private final Path benchmarkModule;
 
   ReportStore(Path repository) throws IOException {
-    target = repository.toRealPath().resolve("target");
+    Path checkout = repository.toRealPath();
+    target = checkout.resolve("target");
     root = target.resolve("performance-reports");
+    benchmarkModule = checkout.resolve("domino-jackson-benchmarks");
     createDirectory(target);
     createDirectory(root);
   }
@@ -103,7 +117,151 @@ final class ReportStore {
     }
   }
 
+  /** Snapshots the one compiled script and its exact symbol map under the selected run. */
+  synchronized BrowserProfileAssets stageBrowserProfileAssets(String id) throws IOException {
+    Optional<BrowserProfileAssets> staged = browserProfileAssets(id);
+    if (staged.isPresent()) {
+      return staged.get();
+    }
+    Path run = requireRunDirectory(id);
+    Path compiled = createProfileSnapshot(run);
+    return readProfileSnapshot(compiled);
+  }
+
+  private Optional<BrowserProfileAssets> browserProfileAssets(String id) throws IOException {
+    Optional<Path> directory = runDirectory(id).map(run -> run.resolve(PROFILE_BUILD));
+    if (directory.isEmpty() || !Files.isDirectory(directory.get(), NOFOLLOW_LINKS)) {
+      return Optional.empty();
+    }
+    return Optional.of(readProfileSnapshot(directory.get()));
+  }
+
+  Optional<Path> browserProfileSymbolMap(String id, String permutation) throws IOException {
+    if (!PROFILE_PERMUTATION.matcher(permutation).matches()) {
+      return Optional.empty();
+    }
+    return browserProfileAssets(id)
+        .filter(assets -> assets.permutation.equals(permutation))
+        .map(assets -> assets.symbolMap);
+  }
+
+  Optional<Path> browserProfileAsset(String id, String permutation, String assetName)
+      throws IOException {
+    if (!PROFILE_PERMUTATION.matcher(permutation).matches()
+        || !(PROFILE_PAGE.equals(assetName) || PROFILE_SCRIPT.equals(assetName))) {
+      return Optional.empty();
+    }
+    return browserProfileAssets(id)
+        .filter(assets -> assets.permutation.equals(permutation))
+        .map(assets -> PROFILE_PAGE.equals(assetName) ? assets.page : assets.script);
+  }
+
+  private Path createProfileSnapshot(Path run) throws IOException {
+    Path build = requireProfileDirectory(benchmarkModule, "target");
+    Path profile = requireProfileDirectory(build, PROFILE_BUILD);
+    Path script = requireProfileDirectory(profile, "benchmark_profile").resolve(PROFILE_SCRIPT);
+    Path maps =
+        requireProfileDirectory(
+            requireProfileDirectory(
+                requireProfileDirectory(requireProfileDirectory(build, "gwt"), "deploy"),
+                "benchmark_profile"),
+            "symbolMaps");
+
+    Path staging = Files.createTempDirectory(run, ".gwt-profile-");
+    Path stagedScript = staging.resolve(PROFILE_SCRIPT);
+    Path stagedPage = staging.resolve(PROFILE_PAGE);
+    Path stagedMap = null;
+    try {
+      copyProfileFile(script, stagedScript);
+      String permutation = scriptPermutation(stagedScript);
+      String mapName = permutation + ".symbolMap";
+      stagedMap = staging.resolve(mapName);
+      copyProfileFile(maps.resolve(mapName), stagedMap);
+      copyProfileFile(profile.resolve(PROFILE_PAGE), stagedPage);
+      Path destination = run.resolve(PROFILE_BUILD);
+      return Files.move(staging, destination, StandardCopyOption.ATOMIC_MOVE);
+    } finally {
+      Files.deleteIfExists(stagedScript);
+      Files.deleteIfExists(stagedPage);
+      if (stagedMap != null) {
+        Files.deleteIfExists(stagedMap);
+      }
+      Files.deleteIfExists(staging);
+    }
+  }
+
+  private static Path requireProfileDirectory(Path parent, String child) throws IOException {
+    Path directory = parent.resolve(child);
+    if (!Files.isDirectory(parent, NOFOLLOW_LINKS)
+        || !Files.isDirectory(directory, NOFOLLOW_LINKS)) {
+      throw new IOException("Compiled GWT profile assets are unavailable");
+    }
+    return directory;
+  }
+
+  private static void copyProfileFile(Path source, Path destination) throws IOException {
+    if (!Files.isRegularFile(source, NOFOLLOW_LINKS)) {
+      throw new IOException("Compiled GWT profile asset is unavailable: " + source.getFileName());
+    }
+    try (InputStream input = Files.newInputStream(source, NOFOLLOW_LINKS)) {
+      Files.copy(input, destination);
+    }
+  }
+
+  private static BrowserProfileAssets readProfileSnapshot(Path directory) throws IOException {
+    Path script = directory.resolve(PROFILE_SCRIPT);
+    String permutation = scriptPermutation(script);
+    Path page = directory.resolve(PROFILE_PAGE);
+    Path symbolMap = directory.resolve(permutation + ".symbolMap");
+    if (!Files.isRegularFile(page, NOFOLLOW_LINKS)
+        || !Files.isRegularFile(symbolMap, NOFOLLOW_LINKS)) {
+      throw new IOException("Compiled GWT profile assets are incomplete");
+    }
+    return new BrowserProfileAssets(permutation, page, script, symbolMap);
+  }
+
+  private static String scriptPermutation(Path script) throws IOException {
+    if (!Files.isRegularFile(script, NOFOLLOW_LINKS)) {
+      throw new IOException("Compiled GWT profile script is unavailable");
+    }
+    try (InputStream input = Files.newInputStream(script, NOFOLLOW_LINKS)) {
+      // The single-script linker writes the permutation in the script preamble.
+      String preamble = new String(input.readNBytes(65536), StandardCharsets.UTF_8);
+      Matcher matcher = SCRIPT_PERMUTATION.matcher(preamble);
+      if (matcher.find()) {
+        return matcher.group(1);
+      }
+    }
+    throw new IOException("No permutation found in the compiled GWT profile script");
+  }
+
+  static final class BrowserProfileAssets {
+    private final String permutation;
+    private final Path page;
+    private final Path script;
+    private final Path symbolMap;
+
+    private BrowserProfileAssets(String permutation, Path page, Path script, Path symbolMap) {
+      this.permutation = permutation;
+      this.page = page;
+      this.script = script;
+      this.symbolMap = symbolMap;
+    }
+
+    String getPermutation() {
+      return permutation;
+    }
+  }
+
   Optional<Path> artifact(String id, String name) {
+    Matcher map = PROFILE_MAP_ARTIFACT.matcher(name);
+    if (map.matches()) {
+      try {
+        return browserProfileSymbolMap(id, map.group(1));
+      } catch (IOException ignored) {
+        return Optional.empty();
+      }
+    }
     if (!RESULTS.contains(name) && !LOGS.contains(name) && !isJvmProfile(name)) {
       return Optional.empty();
     }
@@ -118,6 +276,12 @@ final class ReportStore {
             .filter(name -> artifact(id, name).isPresent())
             .collect(Collectors.toList());
     runDirectory(id).ifPresent(directory -> names.addAll(jvmProfileNames(directory)));
+    try {
+      browserProfileAssets(id)
+          .ifPresent(assets -> names.add("gwt-profile-" + assets.permutation + ".symbolMap"));
+    } catch (IOException ignored) {
+      // An incomplete profile snapshot cannot be downloaded.
+    }
     return names;
   }
 

@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
 /** The localhost entry point for running and viewing benchmarks. */
 public final class DashboardServer implements AutoCloseable {
   private static final String LOOPBACK = "127.0.0.1";
+  private static final String PROFILE_PATH = "/gwt-profile/";
   private static final int PORT = 8765;
   private static final Map<String, String> DASHBOARD_ASSETS =
       Map.of(
@@ -106,7 +107,7 @@ public final class DashboardServer implements AutoCloseable {
     String host = LOOPBACK + ":" + dashboard.port();
     DashboardApi api = new DashboardApi(runs, reports);
     Path gwtTarget = repository.resolve("domino-jackson-benchmarks/target");
-    server.createContext("/", exchange -> handle(exchange, api, host, gwtTarget));
+    server.createContext("/", exchange -> handle(exchange, api, reports, host, gwtTarget));
     server.setExecutor(httpWorkers);
     server.start();
     return dashboard;
@@ -123,7 +124,8 @@ public final class DashboardServer implements AutoCloseable {
     runs.close();
   }
 
-  private static void handle(HttpExchange exchange, DashboardApi api, String host, Path gwtTarget)
+  private static void handle(
+      HttpExchange exchange, DashboardApi api, ReportStore reports, String host, Path gwtTarget)
       throws IOException {
     try {
       exchange.getResponseHeaders().set("Cache-Control", "no-store");
@@ -148,6 +150,8 @@ public final class DashboardServer implements AutoCloseable {
         DashboardApi.requireMethod(exchange, "GET");
         if (path.startsWith("/gwt/")) {
           serveGwtAsset(exchange, gwtTarget, path.substring("/gwt/".length()));
+        } else if (path.startsWith(PROFILE_PATH)) {
+          serveProfileAsset(exchange, reports, path.substring(PROFILE_PATH.length()));
         } else {
           serveDashboardAsset(exchange, path);
         }
@@ -207,6 +211,27 @@ public final class DashboardServer implements AutoCloseable {
     }
     try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
       serveWebAsset(exchange, input, type);
+    }
+  }
+
+  private static void serveProfileAsset(HttpExchange exchange, ReportStore reports, String asset)
+      throws IOException {
+    String[] segments = asset.split("/", -1);
+    if (segments.length != 3
+        || !(segments[2].isEmpty() || segments[2].equals(ReportStore.PROFILE_SCRIPT))) {
+      throw new DashboardApi.Problem(404, "Unknown GWT profile asset");
+    }
+    boolean pageRequest = segments[2].isEmpty();
+    String name = pageRequest ? ReportStore.PROFILE_PAGE : ReportStore.PROFILE_SCRIPT;
+    Path file =
+        reports
+            .browserProfileAsset(segments[0], segments[1], name)
+            .orElseThrow(() -> new DashboardApi.Problem(404, "Unknown GWT profile asset"));
+    try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+      if (pageRequest) {
+        exchange.getResponseHeaders().set("Document-Policy", "js-profiling");
+      }
+      serveWebAsset(exchange, input, webType(name));
     }
   }
 
