@@ -2,6 +2,26 @@
 
 These opt-in benchmarks measure complete list serialization and deserialization. They report timings but do not apply performance thresholds. Fixture creation and JSON preparation happen before timed sections. Focused scenarios isolate numeric, text/enum, temporal/large-number, container, and nested fields; `mixed` combines them.
 
+## Local benchmark dashboard
+
+Use Bash, Maven, and a JDK 11 or newer on the same computer as Chrome. Start the dashboard from the repository root.
+
+```sh
+./scripts/start-performance-dashboard.sh
+```
+
+When the build finishes, open the printed URL, `http://127.0.0.1:8765/`, in Chrome. Use that exact address. The server listens only on your computer. Keep the launcher terminal open and press Ctrl+C there to stop the server. If port 8765 is already in use, stop the application using that port before starting the dashboard.
+
+- **Run both** collects JVM timing, GC metrics, and a JFR recording, then measures the production GWT bundle in the open Chrome tab.
+- **Run JVM** collects the same JVM measurements and profiles without browser timings.
+- **Run GWT** measures the production GWT bundle in Chrome without running JMH.
+
+Select 1,000 objects, 10,000 objects, or both. Warmups (1 to 10) and measured iterations (1 to 20) apply to the JVM baseline and Chrome timings. GC and JFR profiling use their own shorter settings. Only one run can be active. Keep the Chrome tab open and visible through the browser stage. If the browser does not submit results within five minutes of that stage starting, the dashboard reports a failure and keeps any completed JVM results.
+
+The report shows JVM and Chrome results separately. Compare serialization and deserialization at the same list size to find which scenarios to investigate. JSON length is in characters. Use the mixed workload allocation and GC metrics and the JFR deserialization recording to investigate JVM bottlenecks. For Chrome, capture a separate DevTools Performance recording when you need to attribute a slowdown to specific functions or garbage collection. Treat timing differences as leads and check profile stacks before reporting a cause.
+
+Reports and logs are saved under `target/performance-reports/<run-id>/`. The dashboard links available raw artifacts, including JMH and GC JSON, payload CSVs, JFR, process logs, and browser JSON. If a stage fails, the progress panel identifies it and the report keeps available results. **Clear report** resets the page and preserves the saved files. **Rerun** uses the last run mode and the current settings and writes to a new directory. After a server restart, previous runs are available as files in the report directory.
+
 ## Run the full benchmark set
 
 From the repository root, run:

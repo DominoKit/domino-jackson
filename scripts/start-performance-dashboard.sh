@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$PROJECT_ROOT"
+
+# Check before building. The server also reports bind failures if the port changes hands.
+if (exec 3<>/dev/tcp/127.0.0.1/8765) 2>/dev/null; then
+  echo "Could not start the benchmark dashboard: port 8765 is already in use" >&2
+  exit 1
+fi
+
+mvn -pl domino-jackson-benchmark-dashboard,domino-jackson-benchmarks-jvm -am -DskipTests package
+
+VERSION="$(mvn -B -q -N -Dstyle.color=never help:evaluate -Dexpression=project.version -DforceStdout)"
+DASHBOARD_JAR="$PROJECT_ROOT/domino-jackson-benchmark-dashboard/target/domino-jackson-benchmark-dashboard-$VERSION.jar"
+GWT_DIR="$PROJECT_ROOT/domino-jackson-benchmarks/target/domino-jackson-benchmarks-$VERSION"
+GWT_ENTRY="$GWT_DIR/benchmark/benchmark.nocache.js"
+
+if [[ ! -f "$DASHBOARD_JAR" || ! -f "$GWT_ENTRY" ]]; then
+  echo "Could not find the packaged dashboard jar or compiled GWT bundle for version $VERSION" >&2
+  exit 1
+fi
+
+cp "$PROJECT_ROOT/domino-jackson-benchmarks/src/main/webapp/index.html" "$GWT_DIR/index.html"
+# The server serves the most recent compiled bundle, even with older builds in target.
+touch "$GWT_ENTRY"
+
+# Replace the shell so terminal signals reach the server directly. It prints the URL after binding.
+exec java "-Ddashboard.repositoryRoot=$PROJECT_ROOT" -jar "$DASHBOARD_JAR"
