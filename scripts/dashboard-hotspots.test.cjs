@@ -44,3 +44,25 @@ test("filterProfiles filters runtime, operation, scenario, and size", () => {
   }), [profiles[0]]);
   assert.equal(HotspotView.filterProfiles(profiles, {}).length, 2);
 });
+
+test("profileSummary presents coverage and method count for a collapsed workload", () => {
+  const summary = HotspotView.profileSummary({
+    sampleCount: 103, librarySampleCount: 79, unmappedSampleCount: 24,
+    methods: [{}, {}, {}],
+  });
+  assert.deepEqual(summary, {
+    sampleCount: 103,
+    librarySampleCount: 79,
+    unmappedSampleCount: 24,
+    libraryPercent: 79 / 103 * 100,
+    methodCount: 3,
+    exploratory: false,
+  });
+});
+
+test("profileSummary handles zero samples without invalid percentages", () => {
+  const summary = HotspotView.profileSummary({ sampleCount: 0, methods: [] });
+  assert.equal(summary.libraryPercent, 0);
+  assert.equal(summary.unmappedSampleCount, 0);
+  assert.equal(summary.exploratory, true);
+});

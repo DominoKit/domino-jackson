@@ -122,6 +122,16 @@
           <h3 id="hotspot-title">Code hotspots</h3>
           <p id="hotspot-status" class="hint" role="status"></p>
           <p id="hotspot-coverage" class="hint"></p>
+          <div class="report-guide" aria-labelledby="report-guide-title">
+            <h4 id="report-guide-title">How to read this report</h4>
+            <ol>
+              <li>Use the timing tables to find which scenario and operation took longer for the whole list.</li>
+              <li>Filter to that runtime, operation, scenario, and size, then open the matching workload profile.</li>
+              <li><strong>Self</strong> is where samples ended. <strong>Inclusive</strong> includes samples from that method and its callees, so counts overlap.</li>
+              <li>Coverage is the share of all CPU samples mapped to Domino Jackson methods. Unmapped samples remain in the denominator.</li>
+            </ol>
+            <p>Each profile samples CPU for one second. Profiles under 100 samples are exploratory. GWT locations point to Java declarations and have no allocation data; JVM allocation figures are weighted estimates.</p>
+          </div>
           <div class="hotspot-filters" aria-label="Hotspot filters">
             <label for="hotspot-runtime">Runtime
               <select id="hotspot-runtime">

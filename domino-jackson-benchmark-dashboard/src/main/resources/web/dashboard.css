@@ -123,15 +123,28 @@ tbody tr:nth-child(even) { background: #f6f9fb; }
 tbody tr + tr { border-top: 1px solid #dfebf1; }
 .artifacts { padding-left: 1.15rem; }
 .artifacts a { overflow-wrap: anywhere; }
+.report-guide { margin-top: .65rem; padding: .75rem 1rem; border-left: .22rem solid var(--accent); background: #f2f7f9; }
+.report-guide h4 { margin: 0; font-size: .95rem; }
+.report-guide ol { margin-block: .4rem; padding-inline-start: 1.35rem; }
+.report-guide p { color: var(--muted); font-size: .88rem; }
 .hotspot-filters { display: flex; flex-wrap: wrap; gap: .65rem 1rem; }
 .hotspot-filters label { display: grid; gap: .2rem; }
 .hotspot-filters select { min-height: 2.4rem; max-width: 14rem; padding: .35rem .5rem; border: 1px solid #8c9fac; border-radius: .3rem; background: white; color: inherit; font: inherit; }
 .hotspot-profile { margin-top: .9rem; padding: .85rem; border: 1px solid var(--line); border-radius: .45rem; }
-.hotspot-profile h4 { margin: 0 0 .45rem; }
-.hotspot-profile .table-scroll { margin-top: .45rem; }
-.hotspot-profile table { min-width: 58rem; }
-.hotspot-profile th, .hotspot-profile td { text-align: left; white-space: normal; vertical-align: top; }
-.hotspot-profile td.numeric, .hotspot-profile th.numeric { text-align: right; white-space: nowrap; }
+.hotspot-profile > summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .35rem .8rem; cursor: pointer; font-weight: 700; overflow-wrap: anywhere; }
+.hotspot-profile-overview { color: var(--muted); font-size: .88rem; font-weight: 500; }
+.hotspot-profile-content { margin-top: .8rem; min-width: 0; }
+.hotspot-profile-content > :first-child { margin-top: 0; }
+.hotspot-method-list { display: grid; gap: .55rem; margin-block: .65rem; padding-inline-start: 1.6rem; }
+.hotspot-method { min-width: 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .35rem; overflow-wrap: anywhere; }
+.hotspot-method h5 { margin: 0; font-size: .95rem; overflow-wrap: anywhere; word-break: break-word; }
+.hotspot-method-source { margin-block: .2rem .4rem; color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.hotspot-method-counts { display: flex; flex-wrap: wrap; gap: .35rem .8rem; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.hotspot-method-counts span { padding: .15rem .4rem; border-radius: .25rem; background: #edf3f7; }
+.hotspot-call-path, .hotspot-signature { margin-top: .45rem; font-size: .88rem; }
+.hotspot-call-path summary, .hotspot-signature summary { cursor: pointer; color: #005d71; font-weight: 600; }
+.hotspot-call-path ol { display: grid; gap: .15rem; margin-block: .35rem; padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
+.hotspot-signature code { display: block; margin-top: .3rem; overflow-wrap: anywhere; word-break: break-word; }
 .hotspot-exploratory { display: inline-block; margin-left: .35rem; padding: .05rem .35rem; border-radius: .25rem; background: #fff0cb; color: #624300; font-size: .8rem; font-weight: 700; }
 .hotspot-detail { color: var(--muted); font-size: .88rem; }
 

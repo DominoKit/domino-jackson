@@ -612,80 +612,81 @@ function populateFilter(selectId, values, formatter = value => value) {
 }
 
 function renderHotspotProfile(profile) {
-  const card = makeElement("article");
+  const card = makeElement("details");
   card.className = "hotspot-profile";
+  const summary = HotspotView.profileSummary(profile);
   const title = [profile.runtime, scenarios.get(profile.scenario) || profile.scenario,
     profile.operation === "serialize" ? "Serialize" : "Deserialize", format(profile.size, integers)].join(" · ");
-  card.append(makeElement("h4", title));
+  const heading = makeElement("summary");
+  heading.append(makeElement("span", title));
+  const overview = makeElement("span", summary.methodCount + " methods · " + summary.sampleCount
+    + " samples · " + format(summary.libraryPercent) + "% mapped");
+  overview.className = "hotspot-profile-overview";
+  heading.append(overview);
+  card.append(heading);
 
-  const sampleCount = Number.isFinite(profile.sampleCount) ? profile.sampleCount : 0;
-  const libraryCount = Number.isFinite(profile.librarySampleCount) ? profile.librarySampleCount : 0;
-  const unmappedCount = Number.isFinite(profile.unmappedSampleCount)
-    ? profile.unmappedSampleCount : Math.max(0, sampleCount - libraryCount);
-  const mappedPercent = sampleCount ? libraryCount * 100 / sampleCount : 0;
-  const unmappedPercent = sampleCount ? unmappedCount * 100 / sampleCount : 0;
-  card.append(makeElement("p", "Library-attributed samples: " + libraryCount + " / " + sampleCount
-    + " (" + format(mappedPercent) + "%). Unmapped or external samples: " + unmappedCount
-    + " / " + sampleCount + " (" + format(unmappedPercent) + "%)."));
-  card.lastElementChild.className = "hotspot-detail";
-  if (sampleCount < 100) {
+  const sampleCount = summary.sampleCount;
+  const content = makeElement("div");
+  content.className = "hotspot-profile-content";
+  content.append(makeElement("p", "Library-attributed: " + summary.librarySampleCount + " / " + sampleCount
+    + " samples (" + format(summary.libraryPercent) + "%). Unmapped or external: "
+    + summary.unmappedSampleCount + " / " + sampleCount + " samples. This coverage measures how much of the sampled work maps to library methods."));
+  content.lastElementChild.className = "hotspot-detail";
+  if (summary.exploratory) {
     const note = makeElement("p", "Exploratory only: fewer than 100 samples were collected.");
     note.className = "hotspot-exploratory";
-    card.append(note);
+    content.append(note);
   }
   const methods = HotspotView.methodRows(profile);
   if (methods.length) {
-    card.append(makeElement("p", "Self counts show where a sample ended. Inclusive counts include that method's callers and overlap across rows. Percentages use all samples."));
-    card.lastElementChild.className = "hotspot-detail";
-    const table = makeElement("table");
-    const head = makeElement("thead");
-    const header = makeElement("tr");
-    ["Method", "Source location", "Self samples", "Inclusive samples", "Example call path"].forEach((label, index) => {
-      const th = makeElement("th", label);
-      th.scope = "col";
-      if (index === 2 || index === 3) th.className = "numeric";
-      header.append(th);
-    });
-    head.append(header);
-    const body = makeElement("tbody");
+    content.append(makeElement("p", "Self samples ended in that method. Inclusive samples passed through it and overlap between methods. Both percentages use all samples."));
+    content.lastElementChild.className = "hotspot-detail";
+    const list = makeElement("ol");
+    list.className = "hotspot-method-list";
     for (const method of methods) {
-      const row = makeElement("tr");
-      row.append(makeElement("th", (method.className || "") + "." + (method.methodName || "")
-        + (method.methodDescriptor || "")));
-      row.lastElementChild.scope = "row";
+      const row = makeElement("li");
+      row.className = "hotspot-method";
+      const methodName = (method.className || "") + "." + (method.methodName || "");
+      row.append(makeElement("h5", methodName));
       const source = (method.sourcePath || "Source line unavailable")
         + (Number.isInteger(method.sourceLine) ? ":" + method.sourceLine : "");
-      const sourceCell = makeElement("td", method.sourceLabel + ": " + source);
-      sourceCell.title = method.sourceLabel;
-      row.append(sourceCell);
-      const selfCell = makeElement("td", method.selfSamples + " / " + sampleCount
-        + " (" + format(method.selfPercent) + "%)");
-      selfCell.className = "numeric";
-      const inclusiveCell = makeElement("td", method.inclusiveSamples + " / " + sampleCount
-        + " (" + format(method.inclusivePercent) + "%)");
-      inclusiveCell.className = "numeric";
-      row.append(selfCell, inclusiveCell);
-      row.append(makeElement("td", Array.isArray(method.exampleStack) ? method.exampleStack.join(" → ") : ""));
-      body.append(row);
+      row.append(makeElement("p", method.sourceLabel + ": " + source));
+      row.lastElementChild.className = "hotspot-method-source";
+      const counts = makeElement("div");
+      counts.className = "hotspot-method-counts";
+      counts.append(makeElement("span", "Self " + method.selfSamples + " / " + sampleCount
+        + " (" + format(method.selfPercent) + "%)"));
+      counts.append(makeElement("span", "Inclusive " + method.inclusiveSamples + " / " + sampleCount
+        + " (" + format(method.inclusivePercent) + "%)"));
+      row.append(counts);
+      if (Array.isArray(method.exampleStack) && method.exampleStack.length) {
+        const path = makeElement("details");
+        path.className = "hotspot-call-path";
+        path.append(makeElement("summary", "Example call path"));
+        const frames = makeElement("ol");
+        method.exampleStack.forEach(frame => frames.append(makeElement("li", frame)));
+        path.append(frames);
+        row.append(path);
+      }
+      if (method.methodDescriptor) {
+        const signature = makeElement("details");
+        signature.className = "hotspot-signature";
+        signature.append(makeElement("summary", "Method signature"), makeElement("code", method.methodDescriptor));
+        row.append(signature);
+      }
+      list.append(row);
     }
-    table.append(head, body);
-    const wrapper = makeElement("div");
-    wrapper.className = "table-scroll";
-    wrapper.setAttribute("role", "region");
-    wrapper.setAttribute("aria-label", title + " source methods");
-    wrapper.tabIndex = 0;
-    wrapper.append(table);
-    card.append(wrapper);
+    content.append(list);
   } else {
-    card.append(makeElement("p", "No Domino Jackson method was attributed in this profile. Check the unmapped share and raw trace."));
+    content.append(makeElement("p", "No Domino Jackson method was attributed in this profile. Check the unmapped share and raw trace."));
   }
 
   if (profile.runtime === "JVM") {
     const allocations = Array.isArray(profile.allocations) ? profile.allocations : [];
-    card.append(makeElement("h5", "Sampled allocation sites"));
+    content.append(makeElement("h5", "Sampled allocation sites"));
     if (profile.allocationAvailable && allocations.length) {
-      card.append(makeElement("p", "Weighted sampled estimates, not exact allocation totals."));
-      card.lastElementChild.className = "hotspot-detail";
+      content.append(makeElement("p", "Weighted sampled estimates, not exact allocation totals."));
+      content.lastElementChild.className = "hotspot-detail";
       const list = makeElement("ul");
       allocations.forEach(allocation => {
         const site = (allocation.className || "") + "." + (allocation.methodName || "")
@@ -696,15 +697,16 @@ function renderHotspotProfile(profile) {
           + " — estimated " + format(allocation.estimatedBytes, integers) + " bytes from "
           + format(allocation.sampleCount, integers) + " samples"));
       });
-      card.append(list);
+      content.append(list);
     } else {
-      card.append(makeElement("p", "Allocation sampling was unavailable for this JVM profile."));
-      card.lastElementChild.className = "hotspot-detail";
+      content.append(makeElement("p", "Allocation sampling was unavailable for this JVM profile."));
+      content.lastElementChild.className = "hotspot-detail";
     }
   } else {
-    card.append(makeElement("p", "GWT allocation profiling is unavailable; this profile reports CPU samples only."));
-    card.lastElementChild.className = "hotspot-detail";
+    content.append(makeElement("p", "GWT allocation profiling is unavailable; this profile reports CPU samples only."));
+    content.lastElementChild.className = "hotspot-detail";
   }
+  card.append(content);
   return card;
 }
 

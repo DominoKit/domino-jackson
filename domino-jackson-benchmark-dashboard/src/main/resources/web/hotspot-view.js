@@ -36,5 +36,22 @@
       && (filters.size === undefined || filters.size === "" || String(profile.size) === String(filters.size)));
   }
 
-  return { methodRows, filterProfiles };
+  function profileSummary(profile) {
+    const sampleCount = Number.isFinite(profile?.sampleCount) && profile.sampleCount > 0
+      ? profile.sampleCount : 0;
+    const librarySampleCount = Number.isFinite(profile?.librarySampleCount)
+      ? profile.librarySampleCount : 0;
+    const unmappedSampleCount = Number.isFinite(profile?.unmappedSampleCount)
+      ? profile.unmappedSampleCount : Math.max(0, sampleCount - librarySampleCount);
+    return {
+      sampleCount,
+      librarySampleCount,
+      unmappedSampleCount,
+      libraryPercent: sampleCount ? librarySampleCount * 100 / sampleCount : 0,
+      methodCount: Array.isArray(profile?.methods) ? profile.methods.length : 0,
+      exploratory: sampleCount < 100,
+    };
+  }
+
+  return { methodRows, filterProfiles, profileSummary };
 });
