@@ -1,1 +1,30 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Domino Jackson benchmark</title></head><body><h1>Domino Jackson benchmark</h1><div id="report">Loading benchmark…</div><script src="benchmark/benchmark.nocache.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Domino Jackson GWT benchmark</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; margin: 1rem; color: #14263a; }
+    h1 { font-size: 1.35rem; }
+    table { border-collapse: collapse; margin-block: .75rem; }
+    th, td { border: 1px solid #c9d6e0; padding: .35rem .55rem; }
+    thead { background: #eef3f7; }
+    button { font: inherit; }
+  </style>
+</head>
+<body>
+  <h1 id="benchmark-title">Domino Jackson GWT benchmark</h1>
+  <div id="report" role="region" aria-labelledby="benchmark-title">Loading benchmark…</div>
+  <script>
+    // Compiled GWT code runs inside an internal frame. Relay from this entry page
+    // so postMessage identifies the frame the dashboard actually created.
+    if (window.parent !== window) {
+      window.addEventListener("domino-benchmark-report", event => {
+        window.parent.postMessage(event.detail, window.location.origin);
+      });
+    }
+  </script>
+  <script src="benchmark/benchmark.nocache.js"></script>
+</body>
+</html>

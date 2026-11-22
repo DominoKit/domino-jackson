@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Domino Jackson Benchmark Dashboard</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell">
+      <p class="project-name">Domino Jackson</p>
+      <h1>Serialization benchmarks</h1>
+      <p>Measure list serialization and deserialization on the JVM and in Chrome.</p>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="workspace">
+      <section class="panel" aria-labelledby="settings-title">
+        <h2 id="settings-title">Run settings</h2>
+        <form id="run-settings">
+          <fieldset id="settings-fields" aria-labelledby="settings-title">
+            <fieldset>
+              <legend>List sizes</legend>
+              <div class="choices">
+                <label><input type="checkbox" name="size" value="1000" checked> 1,000 objects</label>
+                <label><input type="checkbox" name="size" value="10000" checked> 10,000 objects</label>
+              </div>
+            </fieldset>
+            <div class="counts">
+              <label for="warmups">Warmup iterations
+                <input type="number" id="warmups" min="1" max="10" step="1" value="2" required>
+              </label>
+              <label for="iterations">Measured iterations
+                <input type="number" id="iterations" min="1" max="20" step="1" value="5" required>
+              </label>
+            </div>
+            <div class="actions">
+              <button type="submit" value="BOTH" class="primary">Run both</button>
+              <button type="submit" value="JVM">Run JVM</button>
+              <button type="submit" value="GWT">Run GWT</button>
+            </div>
+          </fieldset>
+        </form>
+        <p class="hint">Iteration counts apply to the JMH baseline and GWT timings. JVM runs also collect separate GC and JFR profiles.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="progress-title">
+        <h2 id="progress-title">Run progress</h2>
+        <p id="run-status" role="status" aria-live="polite">Ready to run.</p>
+        <p id="run-error" role="alert" hidden></p>
+        <ol id="stages" class="stages" aria-label="Benchmark stages" hidden></ol>
+        <div id="browser-frame"></div>
+        <details id="process-output" hidden>
+          <summary>Recent JVM output</summary>
+          <pre id="output-tail" tabindex="0"></pre>
+        </details>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="report-title">
+      <div class="section-header">
+        <h2 id="report-title">Benchmark report</h2>
+        <div class="actions">
+          <button id="rerun" type="button" disabled>Rerun</button>
+          <button id="clear-report" type="button" disabled>Clear report</button>
+        </div>
+      </div>
+      <p id="empty-report">Start a run to see timing, payload, and profile results here.</p>
+      <div id="report" hidden>
+        <dl id="run-summary"></dl>
+        <p id="report-error" role="alert" hidden></p>
+        <section id="highlights" class="findings" aria-labelledby="highlights-title" hidden>
+          <h3 id="highlights-title">Where to investigate</h3>
+          <ul id="highlight-list"></ul>
+          <p id="profile-notes" class="hint"></p>
+        </section>
+        <section id="jvm-results" aria-labelledby="jvm-title" hidden>
+          <h3 id="jvm-title">JVM timings and payload sizes</h3>
+          <p class="hint">JMH measures average elapsed time and throughput in separate runs. Each operation processes one full list. JSON payloads are measured in characters.</p>
+          <div class="table-scroll" role="region" aria-labelledby="jvm-title" tabindex="0">
+            <table aria-label="JMH baseline and JVM payload lengths">
+              <thead><tr>
+                <th scope="col">Scenario</th><th scope="col">Size</th><th scope="col">Write ms/list</th>
+                <th scope="col">Read ms/list</th><th scope="col">Write objects/s</th>
+                <th scope="col">Read objects/s</th><th scope="col">JSON chars</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+        <section id="browser-results" aria-labelledby="browser-title" hidden>
+          <h3 id="browser-title">GWT browser timings</h3>
+          <p class="hint">Each row averages the measured iterations in this browser. Throughput is derived from the average time. A dash indicates unavailable data.</p>
+          <div class="table-scroll" role="region" aria-labelledby="browser-title" tabindex="0">
+            <table aria-label="GWT timings and browser payload lengths">
+              <thead><tr>
+                <th scope="col">Scenario</th><th scope="col">Size</th><th scope="col">Write ms/list</th>
+                <th scope="col">Read ms/list</th><th scope="col">Write objects/s</th>
+                <th scope="col">Read objects/s</th><th scope="col">JSON chars</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+        <section id="gc-results" aria-labelledby="gc-title" hidden>
+          <h3 id="gc-title">JVM allocation and garbage collection</h3>
+          <p class="hint">GC metrics are from a separate mixed workload profile. Compare allocation per list at the same size.</p>
+          <div class="table-scroll" role="region" aria-labelledby="gc-title" tabindex="0">
+            <table aria-label="Mixed workload GC profile">
+              <thead><tr>
+                <th scope="col">Operation</th><th scope="col">Size</th><th scope="col">Allocated bytes/list</th>
+                <th scope="col">Allocation MB/s</th><th scope="col">GC count</th><th scope="col">GC time (ms)</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+        <section aria-labelledby="artifacts-title">
+          <h3 id="artifacts-title">Saved files</h3>
+          <p>Report folder <code id="report-path"></code></p>
+          <p id="no-artifacts" hidden>No report files are available for this run.</p>
+          <ul id="artifacts" class="artifacts"></ul>
+        </section>
+      </div>
+      <p class="hint">Clear report resets this view. Saved files stay on disk.</p>
+    </section>
+  </main>
+</body>
+</html>
