@@ -23,6 +23,7 @@ Make the source-attributed CPU and JVM allocation findings usable in the existin
 ## Owned files
 
 - Modify `index.html`, `dashboard.css`, `dashboard.js`, `scripts/start-performance-dashboard.sh`, and `domino-jackson-benchmarks/README.md`.
+- Modify `domino-jackson-benchmark-dashboard/src/main/java/org/dominokit/jackson/dashboard/DashboardServer.java` to allowlist `/hotspot-view.js` as a static dashboard asset.
 - Add `hotspot-view.js` and `scripts/dashboard-hotspots.test.cjs`.
 - Add only new tests if integration reveals gaps. Do not modify existing test sources.
 
