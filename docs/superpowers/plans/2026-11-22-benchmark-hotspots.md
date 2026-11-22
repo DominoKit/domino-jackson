@@ -119,6 +119,8 @@ Run: `mvn -B -pl domino-jackson-benchmarks-jvm -am -DskipTests package`, then `b
 
 The profile page is served from `/gwt-profile/<run-id>/<strong-name>/`; its GWT module name is `org.dominokit.jackson.benchmarks.BenchmarkProfile` and identifier-safe short name is `benchmark_profile`. The script resource is `benchmark_profile.nocache.js`. `DashboardServer` sends `Document-Policy: js-profiling` only for the profile page route, and only serves a validated run ID and generated strong name.
 
+`ReportStore.stageBrowserProfileAssets(String runId)` returns an immutable `BrowserProfileAssets` with `getPermutation()` and stages the compiled profile page, GWT scripts, and matching symbol map into that run folder. `ReportStore.browserProfileAsset(String runId, String permutation, String assetName)` and `browserProfileSymbolMap(String runId, String permutation)` return only paths within that staged snapshot. Task 4 calls the staging method when the browser-profile stage begins. `DashboardServer` serves staged files read-only and rejects any run/strong-name pair not present in that snapshot.
+
 - [ ] **Step 1: Add failing workload-plan tests**
 
 `ProfileWorkloadPlanTest` asserts 12 unique workloads per selected size, stable ordering, and no cross-operation workload. Run `mvn -B -pl domino-jackson-benchmarks -Dtest=ProfileWorkloadPlanTest test` and confirm it fails because the plan type is absent.
@@ -149,7 +151,7 @@ Run: `mvn -B -pl domino-jackson-benchmarks -am -DskipTests package`. Expected: t
 
 **Interfaces:**
 - Consumes: JVM `jvm-hotspots.json` from Task 2 and GWT `{type,runId,scenario,operation,size,permutation,trace}` from Task 3.
-- Produces: `browser-hotspots.json`, raw generated GWT profile files, status snapshot with separate JVM/browser profile states, bounded and schema-validated POST behavior, and per-workload partial errors. Timing results remain persisted if browser profile capture fails.
+- Produces: `browser-hotspots.json`, raw generated GWT profile files, status snapshot with separate JVM/browser profile states and the staged `permutation`, bounded and schema-validated POST behavior, and per-workload partial errors. Timing results remain persisted if browser profile capture fails.
 - API: `POST /api/runs/{id}/browser-profile` accepts exactly one `{scenario,operation,size,permutation,trace}` or one `{scenario,operation,size,error}`. The timing report moves the run to `browser-profile`; this endpoint accepts distinct selected workloads only while that run is active. The coordinator marks complete/partial after all expected `(size,scenario,operation)` keys arrive or fail.
 
 - [ ] **Step 1: Add failing API/store/analyzer tests**
