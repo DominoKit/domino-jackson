@@ -31,6 +31,7 @@
 ### Task 1: Define hotspot summary contracts and analyze JVM JFR recordings
 
 **Files:**
+- Modify: `domino-jackson-benchmarks-jvm/pom.xml` — add managed JUnit 4 in test scope only.
 - Create: `domino-jackson-benchmarks-jvm/src/main/java/org/dominokit/jackson/benchmarks/jvm/profile/ProfileSample.java`
 - Create: `domino-jackson-benchmarks-jvm/src/main/java/org/dominokit/jackson/benchmarks/jvm/profile/HotspotProfile.java`
 - Create: `domino-jackson-benchmarks-jvm/src/main/java/org/dominokit/jackson/benchmarks/jvm/profile/JfrProfileAnalyzer.java`
