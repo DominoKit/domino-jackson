@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -40,6 +41,7 @@ import java.util.stream.Stream;
 /** Access to report files written by the local benchmark processes. */
 final class ReportStore {
   private static final String BROWSER_REPORT = "browser-results.json";
+  private static final String BROWSER_HOTSPOTS = "browser-hotspots.json";
   static final String PROFILE_PAGE = "profile.html";
   static final String PROFILE_SCRIPT = "benchmark_profile.nocache.js";
   private static final String PROFILE_BUILD = "gwt-profile";
@@ -54,6 +56,7 @@ final class ReportStore {
           "jvm-hotspots.json",
           "mixed-gc-results.json",
           "read-mixed.jfr",
+          BROWSER_HOTSPOTS,
           "payload-sizes-1000.csv",
           "payload-sizes-10000.csv",
           BROWSER_REPORT);
@@ -70,6 +73,10 @@ final class ReportStore {
       Pattern.compile(
           "jvm-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)"
               + "-(serialize|deserialize)\\.jfr");
+  private static final Pattern BROWSER_PROFILE =
+      Pattern.compile(
+          "gwt-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)"
+              + "-(serialize|deserialize)\\.json");
 
   private final Path target;
   private final Path root;
@@ -112,6 +119,59 @@ final class ReportStore {
     try {
       Files.writeString(pending, contents, WRITE, NOFOLLOW_LINKS);
       Files.move(pending, directory.resolve(BROWSER_REPORT));
+    } finally {
+      Files.deleteIfExists(pending);
+    }
+  }
+
+  synchronized void saveBrowserProfile(
+      String id, String workloadName, String rawContents, List<Map<String, Object>> summaries)
+      throws IOException {
+    if (!BROWSER_PROFILE.matcher(workloadName).matches()) {
+      throw new IllegalArgumentException("Invalid browser profile artifact name");
+    }
+    Path directory = requireRunDirectory(id);
+    Path rawPending = Files.createTempFile(directory, ".gwt-profile-", ".json");
+    Path summaryPending = Files.createTempFile(directory, ".browser-hotspots-", ".json");
+    Path raw = directory.resolve(workloadName);
+    Path summary = directory.resolve(BROWSER_HOTSPOTS);
+    boolean rawCommitted = false;
+    try {
+      Files.writeString(rawPending, rawContents, StandardCharsets.UTF_8, NOFOLLOW_LINKS);
+      Files.writeString(
+          summaryPending,
+          DashboardApi.Json.encode(summaries),
+          StandardCharsets.UTF_8,
+          NOFOLLOW_LINKS);
+      Files.move(rawPending, raw, StandardCopyOption.ATOMIC_MOVE);
+      rawCommitted = true;
+      Files.move(
+          summaryPending,
+          summary,
+          StandardCopyOption.ATOMIC_MOVE,
+          StandardCopyOption.REPLACE_EXISTING);
+    } catch (IOException | RuntimeException failure) {
+      if (rawCommitted) {
+        Files.deleteIfExists(raw);
+      }
+      throw failure;
+    } finally {
+      Files.deleteIfExists(rawPending);
+      Files.deleteIfExists(summaryPending);
+    }
+  }
+
+  synchronized void saveBrowserProfileFailure(String id, String workloadName, String rawContents)
+      throws IOException {
+    if (!BROWSER_PROFILE.matcher(workloadName).matches()) {
+      throw new IllegalArgumentException("Invalid browser profile artifact name");
+    }
+    Path directory = requireRunDirectory(id);
+    Path destination = directory.resolve(workloadName);
+    Path pending = Files.createTempFile(directory, ".gwt-profile-", ".json");
+    try {
+      Files.writeString(pending, rawContents, StandardCharsets.UTF_8, NOFOLLOW_LINKS);
+      Files.move(pending, destination, StandardCopyOption.ATOMIC_MOVE);
     } finally {
       Files.deleteIfExists(pending);
     }
@@ -262,7 +322,10 @@ final class ReportStore {
         return Optional.empty();
       }
     }
-    if (!RESULTS.contains(name) && !LOGS.contains(name) && !isJvmProfile(name)) {
+    if (!RESULTS.contains(name)
+        && !LOGS.contains(name)
+        && !isJvmProfile(name)
+        && !BROWSER_PROFILE.matcher(name).matches()) {
       return Optional.empty();
     }
     return runDirectory(id)
@@ -276,6 +339,7 @@ final class ReportStore {
             .filter(name -> artifact(id, name).isPresent())
             .collect(Collectors.toList());
     runDirectory(id).ifPresent(directory -> names.addAll(jvmProfileNames(directory)));
+    runDirectory(id).ifPresent(directory -> names.addAll(browserProfileNames(directory)));
     try {
       browserProfileAssets(id)
           .ifPresent(assets -> names.add("gwt-profile-" + assets.permutation + ".symbolMap"));
@@ -291,6 +355,19 @@ final class ReportStore {
           .filter(file -> Files.isRegularFile(file, NOFOLLOW_LINKS))
           .map(file -> file.getFileName().toString())
           .filter(ReportStore::isJvmProfile)
+          .sorted()
+          .collect(Collectors.toList());
+    } catch (IOException | UncheckedIOException ignored) {
+      return List.of();
+    }
+  }
+
+  private static List<String> browserProfileNames(Path directory) {
+    try (Stream<Path> files = Files.list(directory)) {
+      return files
+          .filter(file -> Files.isRegularFile(file, NOFOLLOW_LINKS))
+          .map(file -> file.getFileName().toString())
+          .filter(name -> BROWSER_PROFILE.matcher(name).matches())
           .sorted()
           .collect(Collectors.toList());
     } catch (IOException | UncheckedIOException ignored) {

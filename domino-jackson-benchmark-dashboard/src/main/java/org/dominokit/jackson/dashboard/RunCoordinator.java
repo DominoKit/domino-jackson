@@ -23,6 +23,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -48,6 +49,8 @@ final class RunCoordinator implements AutoCloseable {
       Pattern.compile(
           "(1000|10000):(numeric|text-enum|temporal|containers|nested|mixed):"
               + "(serialize|deserialize)");
+  private static final Set<String> SCENARIOS =
+      Set.of("numeric", "text-enum", "temporal", "containers", "nested", "mixed");
   private static final int MAX_OUTPUT_TAIL = 8192;
 
   private final Path repository;
@@ -90,7 +93,52 @@ final class RunCoordinator implements AutoCloseable {
     Run run = activeBrowserRun(id);
     reports.saveBrowserReport(id, body);
     run.browserDeadline.cancel(false);
-    finishProfiledRun(run);
+    awaitBrowserProfile(run);
+    return snapshot(run);
+  }
+
+  synchronized RunRequest browserProfileRequest(String id) {
+    return activeBrowserProfileRun(id).request;
+  }
+
+  synchronized Map<String, Object> saveBrowserProfile(
+      String id, DashboardApi.BrowserProfile profile, String body, Map<String, Object> summary)
+      throws IOException {
+    Run run = activeBrowserProfileRun(id);
+    String key = profileKey(profile.size, profile.scenario, profile.operation);
+    if (!run.request.getSizes().contains(profile.size)) {
+      throw new IllegalArgumentException("Unexpected browser profile workload");
+    }
+    if (run.browserProfileReceived.contains(key)) {
+      throw new IllegalStateException("Browser profile workload was already submitted");
+    }
+    if (profile.error == null && !run.browserProfilePermutation.equals(profile.permutation)) {
+      throw new IllegalArgumentException("Browser profile permutation does not match this run");
+    }
+    String artifactName =
+        "gwt-profile-" + profile.size + "-" + profile.scenario + "-" + profile.operation + ".json";
+    if (profile.error == null) {
+      List<Map<String, Object>> updated = new ArrayList<>(run.browserProfileSummaries);
+      updated.add(summary);
+      reports.saveBrowserProfile(id, artifactName, body, updated);
+      run.browserProfileSummaries.add(summary);
+    } else {
+      reports.saveBrowserProfileFailure(id, artifactName, body);
+      run.browserProfileFailures.add(key);
+      run.browserProfileError = "One or more GWT browser profiles could not be collected";
+    }
+    run.browserProfileReceived.add(key);
+    run.browserProfileWorkload = key;
+    if (run.browserProfileReceived.size() == expectedBrowserProfileCount(run)) {
+      run.stage = "complete";
+      if (!run.browserProfileFailures.isEmpty() || run.jvmProfileError != null) {
+        String error =
+            run.browserProfileError != null ? run.browserProfileError : run.jvmProfileError;
+        finish(run, "partial", error);
+      } else {
+        finish(run, "complete", null);
+      }
+    }
     return snapshot(run);
   }
 
@@ -101,15 +149,57 @@ final class RunCoordinator implements AutoCloseable {
     return active;
   }
 
+  private Run activeBrowserProfileRun(String id) {
+    if (active == null || !active.id.equals(id) || !active.stage.equals("browser-profile")) {
+      throw new IllegalStateException("This run is not waiting for browser profiles");
+    }
+    return active;
+  }
+
   private void awaitBrowser(Run run) {
     run.stage = "browser";
     run.browserDeadline = worker.schedule(() -> browserTimedOut(run), 5, TimeUnit.MINUTES);
+  }
+
+  private void awaitBrowserProfile(Run run) {
+    run.stage = "browser-profile";
+    try {
+      run.browserProfilePermutation = reports.stageBrowserProfileAssets(run.id).getPermutation();
+      run.browserProfileDeadline =
+          worker.schedule(() -> browserProfileTimedOut(run), 5, TimeUnit.MINUTES);
+    } catch (IOException exception) {
+      run.browserProfileError = "Could not stage the GWT diagnostic page and symbol map";
+      run.stage = "complete";
+      // The profile bundle is a build-time optional artifact. Keep a completed timing report usable
+      // when a developer starts the dashboard without first building the diagnostic permutation.
+      if (run.jvmProfileError != null) {
+        finish(run, "partial", run.jvmProfileError);
+      } else {
+        finish(run, "complete", null);
+      }
+    }
   }
 
   private synchronized void browserTimedOut(Run run) {
     if (active == run) {
       fail(run, "Chrome did not submit a browser report within five minutes");
     }
+  }
+
+  private synchronized void browserProfileTimedOut(Run run) {
+    if (active == run && run.stage.equals("browser-profile")) {
+      run.browserProfileError = "Chrome did not submit all GWT profiles within five minutes";
+      run.stage = "complete";
+      finish(run, "partial", run.browserProfileError);
+    }
+  }
+
+  private static int expectedBrowserProfileCount(Run run) {
+    return run.request.getSizes().size() * SCENARIOS.size() * 2;
+  }
+
+  private static String profileKey(int size, String scenario, String operation) {
+    return size + ":" + scenario + ":" + operation;
   }
 
   private void runJvm(Run run) {
@@ -276,6 +366,12 @@ final class RunCoordinator implements AutoCloseable {
     snapshot.put("profileWorkload", run.profileWorkload);
     snapshot.put("jvmProfileFailures", List.copyOf(run.jvmProfileFailures));
     snapshot.put("jvmProfileError", run.jvmProfileError);
+    snapshot.put("browserProfilePermutation", run.browserProfilePermutation);
+    snapshot.put("browserProfileWorkload", run.browserProfileWorkload);
+    snapshot.put("browserProfileExpected", expectedBrowserProfileCount(run));
+    snapshot.put("browserProfileReceived", run.browserProfileReceived.size());
+    snapshot.put("browserProfileFailures", List.copyOf(run.browserProfileFailures));
+    snapshot.put("browserProfileError", run.browserProfileError);
     snapshot.put("error", run.error);
     snapshot.put("exitCode", run.exitCode);
     return snapshot;
@@ -306,13 +402,20 @@ final class RunCoordinator implements AutoCloseable {
     private final Instant startedAt = Instant.now();
     private final StringBuilder outputTail = new StringBuilder();
     private final Set<String> jvmProfileFailures = new LinkedHashSet<>();
+    private final Set<String> browserProfileReceived = new LinkedHashSet<>();
+    private final Set<String> browserProfileFailures = new LinkedHashSet<>();
+    private final List<Map<String, Object>> browserProfileSummaries = new ArrayList<>();
     private String status = "running";
     private String stage = "build";
     private String error;
     private String profileWorkload;
     private String jvmProfileError;
+    private String browserProfilePermutation;
+    private String browserProfileWorkload;
+    private String browserProfileError;
     private Integer exitCode;
     private ScheduledFuture<?> browserDeadline;
+    private ScheduledFuture<?> browserProfileDeadline;
 
     private Run(String id, RunRequest request) {
       this.id = id;

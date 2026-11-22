@@ -52,6 +52,12 @@ final class DashboardApi {
           "jsonChars",
           "writeObjectsPerSecond",
           "readObjectsPerSecond");
+  private static final Set<String> PROFILE_SUCCESS_FIELDS =
+      Set.of("scenario", "operation", "size", "permutation", "trace");
+  private static final Set<String> PROFILE_ERROR_FIELDS =
+      Set.of("scenario", "operation", "size", "error");
+  private static final Set<String> OPERATIONS = Set.of("serialize", "deserialize");
+  private static final Pattern PROFILE_PERMUTATION = Pattern.compile("[0-9A-F]{32}");
 
   private final RunCoordinator runs;
   private final ReportStore reports;
@@ -104,6 +110,25 @@ final class DashboardApi {
       String body = readBody(exchange);
       validateBrowserReport(object(Json.parse(body)), request);
       sendJson(exchange, 200, runs.saveBrowserReport(id, body));
+    } else if (segments.length == 4 && segments[3].equals("browser-profile")) {
+      requireMethod(exchange, "POST");
+      RunRequest request = runs.browserProfileRequest(id);
+      String body = readBody(exchange);
+      Map<String, Object> envelope = profileObject(Json.parse(body));
+      BrowserProfile profile = validateBrowserProfile(envelope, request);
+      Map<String, Object> summary = null;
+      if (profile.error == null) {
+        Optional<Path> symbolMap = reports.browserProfileSymbolMap(id, profile.permutation);
+        if (symbolMap.isEmpty()) {
+          throw new Problem(400, "Unknown browser profile permutation");
+        }
+        try {
+          summary = GwtProfileAnalyzer.analyze(envelope, symbolMap.get());
+        } catch (IOException exception) {
+          throw new Problem(409, "The staged GWT symbol map is unavailable");
+        }
+      }
+      sendJson(exchange, 200, runs.saveBrowserProfile(id, profile, body, summary));
     } else if (segments.length == 5 && segments[3].equals("artifacts") && method.equals("GET")) {
       serveArtifact(exchange, id, segments[4]);
     } else {
@@ -191,6 +216,64 @@ final class DashboardApi {
       }
       validateTiming(row, "writeMsPerList", "writeObjectsPerSecond");
       validateTiming(row, "readMsPerList", "readObjectsPerSecond");
+    }
+  }
+
+  private static BrowserProfile validateBrowserProfile(
+      Map<String, Object> body, RunRequest request) {
+    boolean failure = body.keySet().equals(PROFILE_ERROR_FIELDS);
+    if (!failure && !body.keySet().equals(PROFILE_SUCCESS_FIELDS)) {
+      throw new IllegalArgumentException("Unexpected browser profile fields");
+    }
+    String scenario = string(body.get("scenario"), "scenario");
+    String operation = string(body.get("operation"), "operation");
+    int size = integer(body.get("size"), "size");
+    if (!SCENARIOS.contains(scenario)
+        || !OPERATIONS.contains(operation)
+        || !request.getSizes().contains(size)) {
+      throw new IllegalArgumentException("Unknown browser profile workload");
+    }
+    if (failure) {
+      String error = string(body.get("error"), "error");
+      if (error.isBlank() || error.length() > 512) {
+        throw new IllegalArgumentException("Browser profile error is invalid");
+      }
+      return new BrowserProfile(scenario, operation, size, null, error);
+    }
+    String permutation = string(body.get("permutation"), "permutation");
+    if (!PROFILE_PERMUTATION.matcher(permutation).matches()) {
+      throw new IllegalArgumentException("Browser profile permutation is invalid");
+    }
+    Map<String, Object> trace = profileObject(body.get("trace"));
+    if (!Set.of("resources", "frames", "stacks", "samples").containsAll(trace.keySet())
+        || !trace.keySet().containsAll(Set.of("resources", "frames", "stacks", "samples"))) {
+      throw new IllegalArgumentException("Unexpected browser profile trace fields");
+    }
+    return new BrowserProfile(scenario, operation, size, permutation, null);
+  }
+
+  private static Map<String, Object> profileObject(Object value) {
+    if (value instanceof Map<?, ?>) {
+      @SuppressWarnings("unchecked")
+      Map<String, Object> result = (Map<String, Object>) value;
+      return result;
+    }
+    throw new IllegalArgumentException("Expected a JSON object");
+  }
+
+  static final class BrowserProfile {
+    final String scenario;
+    final String operation;
+    final int size;
+    final String permutation;
+    final String error;
+
+    BrowserProfile(String scenario, String operation, int size, String permutation, String error) {
+      this.scenario = scenario;
+      this.operation = operation;
+      this.size = size;
+      this.permutation = permutation;
+      this.error = error;
     }
   }
 
@@ -296,7 +379,7 @@ final class DashboardApi {
   }
 
   /** JSON values used by the two API schemas, with bounded nesting and strict number syntax. */
-  private static final class Json {
+  static final class Json {
     private static final Pattern NUMBER =
         Pattern.compile("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?");
     private final String text;
@@ -316,9 +399,15 @@ final class DashboardApi {
       return value;
     }
 
+    static String encode(Object value) {
+      StringBuilder json = new StringBuilder();
+      write(json, value);
+      return json.toString();
+    }
+
     private Object value(int depth) {
       skipSpace();
-      if (depth > 4 || cursor == text.length()) {
+      if (depth > 16 || cursor == text.length()) {
         throw invalid();
       }
       switch (text.charAt(cursor)) {
