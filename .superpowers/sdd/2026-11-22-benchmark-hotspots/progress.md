@@ -34,3 +34,6 @@ Task 2: complete (commits `cde6408..53a42c3`, review clean).
 Task 3: complete (commit `02aec53`, review clean). The optimized diagnostic GWT module captured all 24 Chrome workloads in a two-size smoke; 23 mapped to library methods and one stackless trace was preserved as unmapped. Full Maven reactor tests passed. Review noted route checks were manual, to be covered by Task 4 API tests.
 
 Task 4 brief: `.superpowers/sdd/2026-11-22-benchmark-hotspots/task-4-brief.md`. Proceeding with profile intake, symbol resolution, persistence, and browser-profile lifecycle.
+Task 4: complete (commit `c05b7e3`, independent review found no blockers). Full dashboard module passed 33/33; focused API/analyzer suite passed 19 on reviewer rerun. Report file's focused count (18) is stale by one after adding an all-success test. Nonblocking compatibility case: when GWT profile assets are absent, timing status remains complete and exposes `browserProfileError`; dashboard must display that profile-only error clearly.
+
+Task 5 brief: `.superpowers/sdd/2026-11-22-benchmark-hotspots/task-5-brief.md`. Scope is GWT profile message relay, source-attributed hotspot UI, launcher/docs, Node tests, full Maven and Chrome end-to-end verification.
