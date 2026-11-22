@@ -40,7 +40,7 @@
 
 **Interfaces:**
 - Consumes: Java JFR `ExecutionSample` and `ObjectAllocationSample` events and explicit workload labels `(operation, scenario, size)`.
-- Produces: deterministic summary JSON with `runtime`, `operation`, `scenario`, `size`, `sampleCount`, `librarySampleCount`, `methods`, and `allocations`. Each method has `className`, `methodName`, `sourcePath`, nullable `sourceLine`, `selfSamples`, `inclusiveSamples`, and `exampleStack`. Allocation rows include `allocatedType`, nearest Domino Jackson method, `estimatedBytes`, and `sampleCount`.
+- Produces: deterministic summary JSON with `runtime`, `operation`, `scenario`, `size`, `sampleCount`, `librarySampleCount`, `methods`, `allocationSampleCount`, `allocationAvailable`, and `allocations`. Each method has `className`, `methodName`, `sourcePath`, nullable `sourceLine`, `selfSamples`, `inclusiveSamples`, and `exampleStack`. Allocation rows include `allocatedType`, nearest Domino Jackson method, `estimatedBytes`, and `sampleCount`; when no allocation events are present, report unavailable instead of zero bytes.
 - Exact API: `JfrProfileAnalyzer.analyze(Path recording, String operation, String scenario, int size)` returns one `HotspotProfile`; `JfrProfileAnalyzer.summarize(String operation, String scenario, int size, List<ProfileSample> cpuSamples, List<AllocationSample> allocationSamples)` is the deterministic pure aggregation entry point; `ProfileReportWriter.write(Path profileRoot, Path output)` scans generated workload directories and emits the JSON array. `ProfileSample` and `AllocationSample` expose thread name, frames, and allocation fields needed by aggregation.
 
 - [ ] **Step 1: Add failing aggregation tests**
