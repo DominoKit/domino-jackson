@@ -1,0 +1,7 @@
+<module rename-to="benchmark">
+  <inherits name="com.google.gwt.user.User"/>
+  <inherits name="org.dominokit.jackson.Jackson"/>
+  <source path="model"/>
+  <source path="browser"/>
+  <entry-point class="org.dominokit.jackson.benchmarks.browser.BrowserBenchmarkEntryPoint"/>
+</module>
