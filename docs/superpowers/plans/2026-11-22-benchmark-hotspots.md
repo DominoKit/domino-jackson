@@ -40,7 +40,7 @@
 
 **Interfaces:**
 - Consumes: Java JFR `ExecutionSample` and `ObjectAllocationSample` events and explicit workload labels `(operation, scenario, size)`.
-- Produces: deterministic summary JSON with `runtime`, `operation`, `scenario`, `size`, `sampleCount`, `librarySampleCount`, `methods`, `allocationSampleCount`, `allocationAvailable`, and `allocations`. Each method has `className`, `methodName`, `sourcePath`, nullable `sourceLine`, `selfSamples`, `inclusiveSamples`, and `exampleStack`. Allocation rows include `allocatedType`, nearest Domino Jackson method, `estimatedBytes`, and `sampleCount`; when no allocation events are present, report unavailable instead of zero bytes.
+- Produces: deterministic summary JSON with `runtime`, `operation`, `scenario`, `size`, `sampleCount`, `librarySampleCount`, `methods`, `allocationSampleCount`, `allocationAvailable`, and `allocations`. Each method has `className`, `methodName`, `methodDescriptor`, `sourcePath`, nullable `sourceLine`, `selfSamples`, `inclusiveSamples`, and `exampleStack`. Allocation rows include `allocatedType`, nearest Domino Jackson method, `estimatedBytes`, and `sampleCount`; when no allocation events are present, report unavailable instead of zero bytes.
 - Exact API: `JfrProfileAnalyzer.analyze(Path recording, String operation, String scenario, int size)` returns one `HotspotProfile`; `JfrProfileAnalyzer.summarize(String operation, String scenario, int size, List<ProfileSample> cpuSamples, List<AllocationSample> allocationSamples)` is the deterministic pure aggregation entry point; `ProfileReportWriter.write(Path profileRoot, Path output)` scans generated workload directories and emits the JSON array. `ProfileSample` and `AllocationSample` expose thread name, frames, and allocation fields needed by aggregation.
 
 - [ ] **Step 1: Add failing aggregation tests**
@@ -87,7 +87,7 @@ Run: `mvn -B -pl domino-jackson-benchmark-dashboard -Dtest=BenchmarkProfileScrip
 
 - [ ] **Step 3: Add measurement-only JMH profile trials and analyzer invocation**
 
-Use JMH `-prof jfr:dir=<workload-dir>,configName=profile` with one 500 ms warmup, two one-second measurement iterations, and one fork; keep profile output separate from baseline JSON. Invoke `ProfileReportWriter.write(profileRoot, outputJson)` once profiles finish; retain successful profiles if a method fails.
+Run each JMH invocation with its working directory set to that workload's server-generated profile directory, then use `-prof 'jfr:configName=profile;stackDepth=64'` (JMH separates profiler options with semicolons). Keep profile output separate from baseline JSON. Use one 500 ms warmup, two one-second measurement iterations, and one fork. Invoke `ProfileReportWriter.write(profileRoot, outputJson)` once profiles finish; retain successful profiles if a method fails.
 
 - [ ] **Step 4: Integrate stage/report artifact lifecycle**
 
