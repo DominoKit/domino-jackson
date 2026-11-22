@@ -43,21 +43,21 @@
 - Produces: deterministic summary JSON with `runtime`, `operation`, `scenario`, `size`, `sampleCount`, `librarySampleCount`, `methods`, `allocationSampleCount`, `allocationAvailable`, and `allocations`. Each method has `className`, `methodName`, `methodDescriptor`, `sourcePath`, nullable `sourceLine`, `selfSamples`, `inclusiveSamples`, and `exampleStack`. Allocation rows include `allocatedType`, nearest Domino Jackson method, `estimatedBytes`, and `sampleCount`; when no allocation events are present, report unavailable instead of zero bytes.
 - Exact API: `JfrProfileAnalyzer.analyze(Path recording, String operation, String scenario, int size)` returns one `HotspotProfile`; `JfrProfileAnalyzer.summarize(String operation, String scenario, int size, List<ProfileSample> cpuSamples, List<AllocationSample> allocationSamples)` is the deterministic pure aggregation entry point; `ProfileReportWriter.write(Path profileRoot, Path output)` scans generated workload directories and emits the JSON array. `ProfileSample` and `AllocationSample` expose thread name, frames, and allocation fields needed by aggregation.
 
-- [ ] **Step 1: Add failing aggregation tests**
+- [x] **Step 1: Add failing aggregation tests**
 
 Use constructed sample stacks to assert leaf/self counts, one-per-sample inclusive counts, all-sample denominator, JMH worker filtering, unmapped share, example stacks, and weighted allocation totals. A sample method repeated in one stack counts once inclusively.
 
-- [ ] **Step 2: Run the focused analyzer test and confirm failure**
+- [x] **Step 2: Run the focused analyzer test and confirm failure**
 
 Run: `mvn -B -pl domino-jackson-benchmarks-jvm -Dtest=JfrProfileAnalyzerTest test`
 
 Expected: compilation/test failure because the analyzer contract is not implemented.
 
-- [ ] **Step 3: Implement `JfrProfileAnalyzer` and JSON writer**
+- [x] **Step 3: Implement `JfrProfileAnalyzer` and JSON writer**
 
 Read recordings with JDK 11 `RecordingFile`; filter JMH benchmark worker events; preserve JFR line numbers and weighted allocation estimates; emit summaries in stable order. Keep aggregation independent from the file reader so unit tests can supply samples.
 
-- [ ] **Step 4: Run focused tests and Java 11 build checks**
+- [x] **Step 4: Run focused tests and Java 11 build checks**
 
 Run: `mvn -B -pl domino-jackson-benchmarks-jvm -Dtest=JfrProfileAnalyzerTest test` and package the JVM module. Expected: all analyzer tests pass and class bytecode is Java 11 compatible.
 
