@@ -1,0 +1,269 @@
+/*
+ * Copyright © 2019 Dominokit
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.dominokit.jackson.dashboard;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+/** Runs the fixed JVM benchmark command and owns the lifecycle of each dashboard run. */
+final class RunCoordinator implements AutoCloseable {
+  private static final Set<String> JVM_STAGES = Set.of("build", "jvm", "payload", "gc", "jfr");
+  private static final String STAGE_PREFIX = "DASHBOARD_STAGE=";
+  private static final int MAX_OUTPUT_TAIL = 8192;
+
+  private final Path repository;
+  private final ReportStore reports;
+  private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
+  private final Map<String, Run> runs = new LinkedHashMap<>();
+  private Run active;
+  private Process currentProcess;
+  private boolean closed;
+
+  RunCoordinator(Path repository, ReportStore reports) {
+    this.repository = repository;
+    this.reports = reports;
+  }
+
+  synchronized Map<String, Object> start(RunRequest request) throws IOException {
+    if (active != null) {
+      throw new IllegalStateException("A benchmark run is already active");
+    }
+    Run run = new Run(reports.createRun(), request);
+    active = run;
+    runs.put(run.id, run);
+    if (request.getMode() == RunMode.GWT) {
+      awaitBrowser(run);
+    } else {
+      worker.execute(() -> runJvm(run));
+    }
+    return snapshot(run);
+  }
+
+  synchronized Optional<Map<String, Object>> find(String id) {
+    return Optional.ofNullable(runs.get(id)).map(this::snapshot);
+  }
+
+  synchronized RunRequest browserRequest(String id) {
+    return activeBrowserRun(id).request;
+  }
+
+  synchronized Map<String, Object> saveBrowserReport(String id, String body) throws IOException {
+    Run run = activeBrowserRun(id);
+    reports.saveBrowserReport(id, body);
+    run.browserDeadline.cancel(false);
+    finish(run, "complete", null);
+    return snapshot(run);
+  }
+
+  private Run activeBrowserRun(String id) {
+    if (active == null || !active.id.equals(id) || !active.stage.equals("browser")) {
+      throw new IllegalStateException("This run is not waiting for a browser report");
+    }
+    return active;
+  }
+
+  private void awaitBrowser(Run run) {
+    run.stage = "browser";
+    run.browserDeadline = worker.schedule(() -> browserTimedOut(run), 5, TimeUnit.MINUTES);
+  }
+
+  private synchronized void browserTimedOut(Run run) {
+    if (active == run) {
+      fail(run, "Chrome did not submit a browser report within five minutes");
+    }
+  }
+
+  private void runJvm(Run run) {
+    Process process = null;
+    Integer exitCode = null;
+    String error = null;
+    try (BufferedWriter log = reports.openProcessLog(run.id)) {
+      process = launch(run);
+      if (process == null) {
+        return;
+      }
+      try (BufferedReader output =
+          new BufferedReader(
+              new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+        String line;
+        while ((line = output.readLine()) != null) {
+          log.write(line);
+          log.newLine();
+          log.flush();
+          recordOutput(run, line);
+        }
+      }
+      exitCode = process.waitFor();
+    } catch (IOException exception) {
+      error = "Could not run the JVM benchmarks: " + exception.getMessage();
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      error = "JVM benchmarks were interrupted";
+    } finally {
+      if (process != null && process.isAlive()) {
+        stopProcess(process);
+      }
+    }
+    jvmFinished(run, exitCode, error);
+  }
+
+  private synchronized Process launch(Run run) throws IOException {
+    if (closed) {
+      return null;
+    }
+    String sizes =
+        run.request.getSizes().stream()
+            .distinct()
+            .map(String::valueOf)
+            .collect(Collectors.joining(","));
+    currentProcess =
+        new ProcessBuilder(
+                "bash",
+                repository.resolve("scripts/run-performance-benchmarks.sh").toString(),
+                "--run-id",
+                run.id,
+                "--sizes",
+                sizes,
+                "--warmups",
+                Integer.toString(run.request.getWarmups()),
+                "--iterations",
+                Integer.toString(run.request.getIterations()))
+            .directory(repository.toFile())
+            .redirectErrorStream(true)
+            .start();
+    return currentProcess;
+  }
+
+  private synchronized void recordOutput(Run run, String line) {
+    if (line.startsWith(STAGE_PREFIX)) {
+      String stage = line.substring(STAGE_PREFIX.length());
+      if (JVM_STAGES.contains(stage)) {
+        run.stage = stage;
+      }
+    }
+    if (line.length() >= MAX_OUTPUT_TAIL) {
+      run.outputTail.setLength(0);
+      run.outputTail.append(line, line.length() - MAX_OUTPUT_TAIL + 1, line.length());
+    } else {
+      int excess = run.outputTail.length() + line.length() + 1 - MAX_OUTPUT_TAIL;
+      if (excess > 0) {
+        run.outputTail.delete(0, excess);
+      }
+      run.outputTail.append(line);
+    }
+    run.outputTail.append('\n');
+  }
+
+  private synchronized void jvmFinished(Run run, Integer exitCode, String error) {
+    currentProcess = null;
+    run.exitCode = exitCode;
+    if (closed) {
+      return;
+    }
+    if (error != null) {
+      fail(run, error);
+    } else if (exitCode != 0) {
+      fail(run, "JVM benchmark process exited with code " + exitCode);
+    } else if (run.request.getMode() == RunMode.BOTH) {
+      awaitBrowser(run);
+    } else {
+      finish(run, "complete", null);
+    }
+  }
+
+  private void fail(Run run, String message) {
+    finish(run, reports.hasResults(run.id) ? "partial" : "failed", message);
+  }
+
+  private void finish(Run run, String status, String error) {
+    run.status = status;
+    run.error = error;
+    if (error == null) {
+      run.stage = "complete";
+    }
+    active = null;
+  }
+
+  private Map<String, Object> snapshot(Run run) {
+    Map<String, Object> snapshot = new LinkedHashMap<>();
+    snapshot.put("runId", run.id);
+    snapshot.put("status", run.status);
+    snapshot.put("stage", run.stage);
+    snapshot.put("mode", run.request.getMode().name());
+    snapshot.put("sizes", run.request.getSizes());
+    snapshot.put("warmups", run.request.getWarmups());
+    snapshot.put("iterations", run.request.getIterations());
+    snapshot.put("startedAt", run.startedAt.toString());
+    snapshot.put("javaVersion", System.getProperty("java.version"));
+    snapshot.put("outputTail", run.outputTail.toString());
+    snapshot.put("artifacts", reports.artifacts(run.id));
+    snapshot.put("error", run.error);
+    snapshot.put("exitCode", run.exitCode);
+    return snapshot;
+  }
+
+  @Override
+  public synchronized void close() {
+    closed = true;
+    if (currentProcess != null) {
+      stopProcess(currentProcess);
+    }
+    worker.shutdownNow();
+  }
+
+  private static void stopProcess(Process process) {
+    List<ProcessHandle> children = process.descendants().collect(Collectors.toList());
+    for (int i = children.size() - 1; i >= 0; i--) {
+      children.get(i).destroyForcibly();
+    }
+    if (process.isAlive()) {
+      process.destroyForcibly();
+    }
+  }
+
+  private static final class Run {
+    private final String id;
+    private final RunRequest request;
+    private final Instant startedAt = Instant.now();
+    private final StringBuilder outputTail = new StringBuilder();
+    private String status = "running";
+    private String stage = "build";
+    private String error;
+    private Integer exitCode;
+    private ScheduledFuture<?> browserDeadline;
+
+    private Run(String id, RunRequest request) {
+      this.id = id;
+      this.request = request;
+    }
+  }
+}
