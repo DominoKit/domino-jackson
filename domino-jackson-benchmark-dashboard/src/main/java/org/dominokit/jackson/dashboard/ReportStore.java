@@ -22,6 +22,7 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -31,6 +32,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Access to report files written by the local benchmark processes. */
 final class ReportStore {
@@ -38,6 +40,7 @@ final class ReportStore {
   private static final List<String> RESULTS =
       List.of(
           "jvm-results.json",
+          "jvm-hotspots.json",
           "mixed-gc-results.json",
           "read-mixed.jfr",
           "payload-sizes-1000.csv",
@@ -52,6 +55,10 @@ final class ReportStore {
           "jfr-read-mixed.log");
   private static final Pattern RUN_ID =
       Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+  private static final Pattern JVM_PROFILE =
+      Pattern.compile(
+          "jvm-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)"
+              + "-(serialize|deserialize)\\.jfr");
 
   private final Path target;
   private final Path root;
@@ -97,7 +104,7 @@ final class ReportStore {
   }
 
   Optional<Path> artifact(String id, String name) {
-    if (!RESULTS.contains(name) && !LOGS.contains(name)) {
+    if (!RESULTS.contains(name) && !LOGS.contains(name) && !isJvmProfile(name)) {
       return Optional.empty();
     }
     return runDirectory(id)
@@ -106,9 +113,29 @@ final class ReportStore {
   }
 
   List<String> artifacts(String id) {
-    return java.util.stream.Stream.concat(RESULTS.stream(), LOGS.stream())
-        .filter(name -> artifact(id, name).isPresent())
-        .collect(Collectors.toList());
+    List<String> names =
+        Stream.concat(RESULTS.stream(), LOGS.stream())
+            .filter(name -> artifact(id, name).isPresent())
+            .collect(Collectors.toList());
+    runDirectory(id).ifPresent(directory -> names.addAll(jvmProfileNames(directory)));
+    return names;
+  }
+
+  private static List<String> jvmProfileNames(Path directory) {
+    try (Stream<Path> files = Files.list(directory)) {
+      return files
+          .filter(file -> Files.isRegularFile(file, NOFOLLOW_LINKS))
+          .map(file -> file.getFileName().toString())
+          .filter(ReportStore::isJvmProfile)
+          .sorted()
+          .collect(Collectors.toList());
+    } catch (IOException | UncheckedIOException ignored) {
+      return List.of();
+    }
+  }
+
+  private static boolean isJvmProfile(String name) {
+    return JVM_PROFILE.matcher(name).matches();
   }
 
   boolean hasResults(String id) {

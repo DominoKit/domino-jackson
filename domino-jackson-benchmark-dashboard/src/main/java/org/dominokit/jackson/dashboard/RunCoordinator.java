@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,12 +33,21 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** Runs the fixed JVM benchmark command and owns the lifecycle of each dashboard run. */
 final class RunCoordinator implements AutoCloseable {
   private static final Set<String> JVM_STAGES = Set.of("build", "jvm", "payload", "gc", "jfr");
   private static final String STAGE_PREFIX = "DASHBOARD_STAGE=";
+  private static final String PROFILE_WORKLOAD_PREFIX = "DASHBOARD_PROFILE_WORKLOAD=";
+  private static final String PROFILE_FAILED_PREFIX = "DASHBOARD_PROFILE_FAILED=";
+  private static final String PROFILE_ANALYSIS_FAILED = "DASHBOARD_PROFILE_ANALYSIS_FAILED";
+  private static final Pattern PROFILE_WORKLOAD =
+      Pattern.compile(
+          "(1000|10000):(numeric|text-enum|temporal|containers|nested|mixed):"
+              + "(serialize|deserialize)");
   private static final int MAX_OUTPUT_TAIL = 8192;
 
   private final Path repository;
@@ -80,7 +90,7 @@ final class RunCoordinator implements AutoCloseable {
     Run run = activeBrowserRun(id);
     reports.saveBrowserReport(id, body);
     run.browserDeadline.cancel(false);
-    finish(run, "complete", null);
+    finishProfiledRun(run);
     return snapshot(run);
   }
 
@@ -170,6 +180,9 @@ final class RunCoordinator implements AutoCloseable {
         run.stage = stage;
       }
     }
+    if ("jfr".equals(run.stage)) {
+      recordJvmProfileOutput(run, line);
+    }
     if (line.length() >= MAX_OUTPUT_TAIL) {
       run.outputTail.setLength(0);
       run.outputTail.append(line, line.length() - MAX_OUTPUT_TAIL + 1, line.length());
@@ -183,8 +196,33 @@ final class RunCoordinator implements AutoCloseable {
     run.outputTail.append('\n');
   }
 
+  private static void recordJvmProfileOutput(Run run, String line) {
+    if (line.equals(PROFILE_ANALYSIS_FAILED)) {
+      run.jvmProfileError = "Could not summarize one or more JVM profiles";
+      return;
+    }
+    boolean failed = line.startsWith(PROFILE_FAILED_PREFIX);
+    if (!failed && !line.startsWith(PROFILE_WORKLOAD_PREFIX)) {
+      return;
+    }
+    String key =
+        line.substring((failed ? PROFILE_FAILED_PREFIX : PROFILE_WORKLOAD_PREFIX).length());
+    Matcher workload = PROFILE_WORKLOAD.matcher(key);
+    if (!workload.matches()
+        || !run.request.getSizes().contains(Integer.valueOf(workload.group(1)))) {
+      return;
+    }
+    if (failed) {
+      run.jvmProfileFailures.add(key);
+      run.jvmProfileError = "Could not record or archive one or more JVM profiles";
+    } else {
+      run.profileWorkload = key;
+    }
+  }
+
   private synchronized void jvmFinished(Run run, Integer exitCode, String error) {
     currentProcess = null;
+    run.profileWorkload = null;
     run.exitCode = exitCode;
     if (closed) {
       return;
@@ -196,7 +234,16 @@ final class RunCoordinator implements AutoCloseable {
     } else if (run.request.getMode() == RunMode.BOTH) {
       awaitBrowser(run);
     } else {
+      finishProfiledRun(run);
+    }
+  }
+
+  private void finishProfiledRun(Run run) {
+    if (run.jvmProfileError == null) {
       finish(run, "complete", null);
+    } else {
+      run.stage = "jfr";
+      finish(run, "partial", run.jvmProfileError);
     }
   }
 
@@ -226,6 +273,9 @@ final class RunCoordinator implements AutoCloseable {
     snapshot.put("javaVersion", System.getProperty("java.version"));
     snapshot.put("outputTail", run.outputTail.toString());
     snapshot.put("artifacts", reports.artifacts(run.id));
+    snapshot.put("profileWorkload", run.profileWorkload);
+    snapshot.put("jvmProfileFailures", List.copyOf(run.jvmProfileFailures));
+    snapshot.put("jvmProfileError", run.jvmProfileError);
     snapshot.put("error", run.error);
     snapshot.put("exitCode", run.exitCode);
     return snapshot;
@@ -255,9 +305,12 @@ final class RunCoordinator implements AutoCloseable {
     private final RunRequest request;
     private final Instant startedAt = Instant.now();
     private final StringBuilder outputTail = new StringBuilder();
+    private final Set<String> jvmProfileFailures = new LinkedHashSet<>();
     private String status = "running";
     private String stage = "build";
     private String error;
+    private String profileWorkload;
+    private String jvmProfileError;
     private Integer exitCode;
     private ScheduledFuture<?> browserDeadline;
 

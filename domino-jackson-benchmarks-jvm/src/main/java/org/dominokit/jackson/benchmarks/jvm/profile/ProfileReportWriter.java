@@ -39,6 +39,14 @@ public final class ProfileReportWriter {
 
   private ProfileReportWriter() {}
 
+  /** Exports diagnostic profiles from the script's workload folders. */
+  public static void main(String[] args) throws IOException {
+    if (args.length != 2) {
+      throw new IllegalArgumentException("Usage: ProfileReportWriter <profile-root> <output-json>");
+    }
+    write(Path.of(args[0]), Path.of(args[1]));
+  }
+
   /**
    * Reads recordings from size/scenario/operation/JMH-trial/profile.jfr. Writes all readable
    * summaries before reporting any recording errors to the caller.
