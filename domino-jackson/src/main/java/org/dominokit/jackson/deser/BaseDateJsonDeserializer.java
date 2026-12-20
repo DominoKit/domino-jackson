@@ -112,7 +112,7 @@ public abstract class BaseDateJsonDeserializer<D extends Date> extends JsonDeser
     @Override
     protected Time deserializeString(
         String date, JsonDeserializationContext ctx, JsonDeserializerParameters params) {
-      return Time.valueOf(date);
+      return JacksonContextProvider.get().dateFormat().parseSqlTime(date);
     }
   }
 

@@ -18,6 +18,7 @@ package org.dominokit.jackson.deser;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import org.dominokit.jackson.JacksonContextProvider;
 import org.dominokit.jackson.JsonDeserializationContext;
 import org.dominokit.jackson.JsonDeserializer;
 import org.dominokit.jackson.JsonDeserializerParameters;
@@ -133,7 +134,7 @@ public abstract class BaseNumberJsonDeserializer<N extends Number> extends JsonD
     @Override
     protected Float doDeserialize(
         JsonReader reader, JsonDeserializationContext ctx, JsonDeserializerParameters params) {
-      return Float.parseFloat(reader.nextString());
+      return JacksonContextProvider.get().parseFloat(reader.nextString());
     }
   }
 

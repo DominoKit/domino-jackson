@@ -16,6 +16,7 @@
 
 package org.dominokit.jackson.ser.map.key;
 
+import org.dominokit.jackson.JacksonContextProvider;
 import org.dominokit.jackson.JsonSerializationContext;
 
 /**
@@ -47,6 +48,6 @@ public final class NumberKeySerializer extends KeySerializer<Number> {
   /** {@inheritDoc} */
   @Override
   protected String doSerialize(Number value, JsonSerializationContext ctx) {
-    return value.toString();
+    return JacksonContextProvider.get().formatNumber(value);
   }
 }

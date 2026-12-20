@@ -921,7 +921,9 @@ public class DefaultJsonReader implements org.dominokit.jackson.stream.JsonReade
     }
 
     peeked = PEEKED_BUFFERED;
-    double result = Double.parseDouble(peekedString); // don't catch this NumberFormatException.
+    double result =
+        JacksonContextProvider.get()
+            .parseDouble(peekedString); // don't catch this NumberFormatException.
     if (!lenient && (Double.isNaN(result) || Double.isInfinite(result))) {
       throw syntaxError("JSON forbids NaN and infinities: " + result);
     }
@@ -966,7 +968,9 @@ public class DefaultJsonReader implements org.dominokit.jackson.stream.JsonReade
     }
 
     peeked = PEEKED_BUFFERED;
-    double asDouble = Double.parseDouble(peekedString); // don't catch this NumberFormatException.
+    double asDouble =
+        JacksonContextProvider.get()
+            .parseDouble(peekedString); // don't catch this NumberFormatException.
     long result = (long) asDouble;
     if (result != asDouble) { // Make sure no precision was lost casting to 'long'.
       throw new NumberFormatException(
@@ -1194,7 +1198,9 @@ public class DefaultJsonReader implements org.dominokit.jackson.stream.JsonReade
     }
 
     peeked = PEEKED_BUFFERED;
-    double asDouble = Double.parseDouble(peekedString); // don't catch this NumberFormatException.
+    double asDouble =
+        JacksonContextProvider.get()
+            .parseDouble(peekedString); // don't catch this NumberFormatException.
     result = (int) asDouble;
     if (result != asDouble) { // Make sure no precision was lost casting to 'int'.
       throw new NumberFormatException(
@@ -1655,7 +1661,7 @@ public class DefaultJsonReader implements org.dominokit.jackson.stream.JsonReade
       peekedString = new String(buffer, pos, peekedNumberLength);
       pos += peekedNumberLength;
       peeked = PEEKED_BUFFERED;
-      result = Double.parseDouble(peekedString);
+      result = JacksonContextProvider.get().parseDouble(peekedString);
       peekedString = null;
       peeked = PEEKED_NONE;
       return result;
@@ -1679,7 +1685,8 @@ public class DefaultJsonReader implements org.dominokit.jackson.stream.JsonReade
     if (peekedString.contains(".")) {
       // decimal
       double resultDouble =
-          Double.parseDouble(peekedString); // don't catch this NumberFormatException.
+          JacksonContextProvider.get()
+              .parseDouble(peekedString); // don't catch this NumberFormatException.
       if (!lenient && (Double.isNaN(resultDouble) || Double.isInfinite(resultDouble))) {
         throw syntaxError("JSON forbids NaN and infinities: " + resultDouble);
       }

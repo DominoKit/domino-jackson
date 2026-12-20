@@ -1,0 +1,56 @@
+/*
+ * Copyright © 2019 Dominokit
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.dominokit.jackson.teavm;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.teavm.junit.TeaVMTestRunner;
+
+@RunWith(TeaVMTestRunner.class)
+public class TeaVMConversionsTest {
+  private final TeaVMJacksonContext context = new TeaVMJacksonContext();
+
+  @Test
+  public void roundTripsSubnormals() {
+    for (double value :
+        new double[] {-Double.MIN_VALUE, 1e-320, -1.25e-311, 2.225073858507201E-308}) {
+      String text = context.formatNumber(value);
+      assertEquals(text, Double.valueOf(value), Double.valueOf(context.parseDouble(text)));
+    }
+    for (float value : new float[] {-Float.MIN_VALUE, 1.1e-42f, -1e-39f, 1.1754942e-38f}) {
+      String text = context.formatNumber(value);
+      assertEquals(text, Float.valueOf(value), Float.valueOf(context.parseFloat(text)));
+    }
+  }
+
+  @Test
+  public void parsesSignedZeroAndUnderflow() {
+    assertEquals(Double.valueOf(-0.0), Double.valueOf(context.parseDouble("-0.0e0")));
+    assertEquals(Double.valueOf(-0.0), Double.valueOf(context.parseDouble("-1e-325")));
+    assertEquals(Float.valueOf(-0.0f), Float.valueOf(context.parseFloat("-1e-50")));
+  }
+
+  @Test
+  public void parsesLocalSqlTime() {
+    assertEquals("00:01:02", context.dateFormat().parseSqlTime("0:1:2").toString());
+    assertThrows(IllegalArgumentException.class, () -> context.dateFormat().parseSqlTime("00:01"));
+    assertThrows(
+        IllegalArgumentException.class, () -> context.dateFormat().parseSqlTime("00:01:xx"));
+  }
+}

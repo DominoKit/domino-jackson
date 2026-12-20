@@ -58,8 +58,14 @@ public final class RuntimeSuiteGenerator {
               String.format(
                   "  @org.junit.Test public void %s() throws Throwable {%n"
                       + "    org.dominokit.jackson.teavm.TeaVMJackson.install();%n"
+                      // TeaVM uses Java number formatting, including the GWT suite's float limits.
+                      + ("Gwt".equals(suite)
+                          ? "    System.setProperty(\"superdevmode\", \"on\");%n"
+                          : "")
                       + "    new %s().%s();%n  }%n",
-                  method, parts[0], parts[1]);
+                  method,
+                  parts[0],
+                  parts[1]);
           groups.computeIfAbsent(wrapper, ignored -> new StringBuilder()).append(body);
           inventory.add(id + "\t" + PACKAGE + "." + wrapper + "#" + method);
         });

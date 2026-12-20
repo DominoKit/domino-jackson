@@ -16,6 +16,7 @@
 
 package org.dominokit.jackson.teavm;
 
+import java.sql.Time;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -24,6 +25,22 @@ import org.dominokit.jackson.utils.DefaultDateFormat;
 
 /** Uses epoch milliseconds for the Date conversions supported by TeaVM's class library. */
 final class TeaVMDateFormat extends DefaultDateFormat {
+  @Override
+  @SuppressWarnings("deprecation")
+  public Time parseSqlTime(String text) {
+    // TeaVM Date's component constructor calls setYear, which throws on a Time instance.
+    // Construct a plain local date first, using the same epoch day as Time.valueOf.
+    int first = text.indexOf(':');
+    int last = text.lastIndexOf(':');
+    if (first <= 0 || last == first || last == text.length() - 1) {
+      throw new IllegalArgumentException("Invalid SQL time: " + text);
+    }
+    int hours = Integer.parseInt(text.substring(0, first));
+    int minutes = Integer.parseInt(text.substring(first + 1, last));
+    int seconds = Integer.parseInt(text.substring(last + 1));
+    return new Time(new Date(70, 0, 1, hours, minutes, seconds).getTime());
+  }
+
   @Override
   public String format(ZoneId zone, Date date) {
     return format(DATE_FORMAT_STR_ISO8601, zone, date);

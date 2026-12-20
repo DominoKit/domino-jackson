@@ -18,6 +18,7 @@ package org.dominokit.jackson.deser.map.key;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import org.dominokit.jackson.JacksonContextProvider;
 import org.dominokit.jackson.JsonDeserializationContext;
 
 /**
@@ -104,7 +105,7 @@ public abstract class BaseNumberKeyDeserializer<N extends Number> extends KeyDes
 
     @Override
     protected Double doDeserialize(String key, JsonDeserializationContext ctx) {
-      return Double.valueOf(key);
+      return JacksonContextProvider.get().parseDouble(key);
     }
   }
 
@@ -124,7 +125,7 @@ public abstract class BaseNumberKeyDeserializer<N extends Number> extends KeyDes
 
     @Override
     protected Float doDeserialize(String key, JsonDeserializationContext ctx) {
-      return Float.valueOf(key);
+      return JacksonContextProvider.get().parseFloat(key);
     }
   }
 

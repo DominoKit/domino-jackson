@@ -15,6 +15,9 @@
  */
 package org.dominokit.jackson.teavm;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import org.dominokit.jackson.JacksonContext;
 import org.dominokit.jackson.JsonDeserializerParameters;
 import org.dominokit.jackson.JsonSerializerParameters;
@@ -32,6 +35,68 @@ import org.dominokit.jackson.stream.impl.DefaultIntegerStack;
 public final class TeaVMJacksonContext implements JacksonContext {
 
   private static final ValueStringifier VALUE_STRINGIFIER = new ServerValueStringifier();
+
+  @Override
+  public double parseDouble(String text) {
+    double value = Double.parseDouble(text);
+    // TeaVM can round subnormals to zero. Preserve the sign of an actual zero.
+    if (Math.abs(value) < Double.MIN_NORMAL
+        && (text.length() > 308 || text.indexOf('E') >= 0 || text.indexOf('e') >= 0)) {
+      double exact = new BigDecimal(text.trim()).doubleValue();
+      return exact == 0 ? Math.copySign(0, value) : exact;
+    }
+    return value;
+  }
+
+  @Override
+  public float parseFloat(String text) {
+    float value = Float.parseFloat(text);
+    if (Math.abs(value) < Float.MIN_NORMAL) {
+      return asFloat(Double.parseDouble(text));
+    }
+    return value;
+  }
+
+  // A cast alone can retain double precision on the JavaScript target.
+  private static float asFloat(double value) {
+    return Float.intBitsToFloat(Float.floatToIntBits((float) value));
+  }
+
+  @Override
+  public void appendDouble(StringBuilder out, double value) {
+    if (value != 0 && Math.abs(value) < Double.MIN_NORMAL) {
+      out.append(formatSubnormal(value, false));
+    } else {
+      out.append(value);
+    }
+  }
+
+  @Override
+  public String formatNumber(Number value) {
+    if (value instanceof Double || value instanceof Float) {
+      double number = value.doubleValue();
+      boolean single = value instanceof Float;
+      if (number != 0 && Math.abs(number) < (single ? Float.MIN_NORMAL : Double.MIN_NORMAL)) {
+        return formatSubnormal(number, single);
+      }
+    }
+    return value.toString();
+  }
+
+  private static String formatSubnormal(double value, boolean single) {
+    // TeaVM prints excess digits for subnormals. Find a round-tripping decimal,
+    // with at least two significant digits as required by Java scientific notation.
+    BigDecimal exact = new BigDecimal(value);
+    int limit = single ? 9 : 17;
+    for (int precision = 2; precision <= limit; precision++) {
+      BigDecimal rounded = exact.round(new MathContext(precision, RoundingMode.HALF_EVEN));
+      double parsed = rounded.doubleValue();
+      if ((single ? asFloat(parsed) : parsed) == value) {
+        return rounded.toString();
+      }
+    }
+    return Double.toString(value);
+  }
 
   @Override
   public DateFormat dateFormat() {

@@ -15,6 +15,7 @@
  */
 package org.dominokit.jackson;
 
+import java.sql.Time;
 import java.util.Date;
 import org.dominokit.jackson.deser.bean.MapLike;
 import org.dominokit.jackson.deser.map.key.DateKeyParser;
@@ -111,8 +112,33 @@ public interface JacksonContext {
    */
   JsonDeserializerParameters newDeserializerParameters();
 
+  /** Parses a floating-point JSON value or map key. */
+  default double parseDouble(String text) {
+    return Double.parseDouble(text);
+  }
+
+  /** Parses a single-precision JSON value or map key. */
+  default float parseFloat(String text) {
+    return Float.parseFloat(text);
+  }
+
+  /** Writes a finite double to a JSON output buffer. */
+  default void appendDouble(StringBuilder out, double value) {
+    out.append(value);
+  }
+
+  /** Formats a boxed JSON number or map key. */
+  default String formatNumber(Number value) {
+    return value.toString();
+  }
+
   /** An interface to wrap different implementations of DateFormat e.g - JVM bs Browser - */
   interface DateFormat {
+    /** Parses a JDBC time literal in the local time zone. */
+    default Time parseSqlTime(String text) {
+      return Time.valueOf(text);
+    }
+
     String format(Date date);
 
     String format(JsonSerializerParameters params, Date date);

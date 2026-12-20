@@ -310,7 +310,7 @@ public class FastJsonWriter implements JsonWriter {
     if (isNaNorInfinity) {
       string(Double.toString(value));
     } else {
-      out.append(value);
+      JacksonContextProvider.get().appendDouble(out, value);
     }
     return this;
   }
@@ -332,7 +332,7 @@ public class FastJsonWriter implements JsonWriter {
     }
 
     writeDeferredName();
-    String string = value.toString();
+    String string = JacksonContextProvider.get().formatNumber(value);
     if (!lenient
         && (string.equals("-Infinity") || string.equals("Infinity") || string.equals("NaN"))) {
       throw new IllegalArgumentException("Numeric values must be finite, but was " + value);
