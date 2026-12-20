@@ -16,11 +16,23 @@
 package org.dominokit.jackson;
 
 import static java.util.Objects.isNull;
+import static java.util.Objects.requireNonNull;
 
 /** A factory class to provide and instance of {@link JacksonContext} */
 public class JacksonContextProvider {
 
   static JacksonContext jacksonContext;
+
+  /**
+   * Installs a context, replacing any cached context. Call this before the first call to {@link
+   * #get()} so Jackson components initialize with the installed context.
+   *
+   * @param context the context to install
+   * @throws NullPointerException if {@code context} is null
+   */
+  public static void install(JacksonContext context) {
+    jacksonContext = requireNonNull(context, "context");
+  }
 
   /**
    * get.
