@@ -27,7 +27,6 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.Set;
 import org.dominokit.jackson.DefaultJsonDeserializationContext;
-import org.dominokit.jackson.DefaultJsonSerializationContext;
 import org.dominokit.jackson.JacksonContextProvider;
 import org.dominokit.jackson.JsonDeserializationContext;
 import org.dominokit.jackson.deser.bean.AbstractBeanJsonDeserializer;
@@ -59,14 +58,11 @@ public class GeneratedMapperTest {
     sample.first.name = "child";
     sample.again = sample.first;
 
-    String json =
-        mapper.write(
-            sample,
-            DefaultJsonSerializationContext.builder().writeDateKeysAsTimestamps(true).build());
+    String json = mapper.write(sample);
     assertEquals(
-        "{\"count\":42,\"message\":\"quoted \\\"text\\\"\\n\",\"state\":\"DONE\","
-            + "\"date\":\"1970-01-01T00:00:01.234+0000\",\"numbers\":[-3,5],"
-            + "\"labels\":[\"one\",\"two\"],\"values\":{\"0\":9},\"missing\":null,"
+        "{\"count\":42,\"message\":\"quoted \\\"text\\\"\\n"
+            + "\",\"state\":\"DONE\",\"date\":\"1970-01-01T00:00:01.234+0000\",\"numbers\":[-3,5],"
+            + "\"labels\":[\"one\",\"two\"],\"values\":{\"1970-01-01T00:00:00.000+0000\":9},\"missing\":null,"
             + "\"first\":{\"id\":7,\"name\":\"child\"},\"again\":7}",
         json);
     Sample copy = mapper.read(json);
@@ -77,8 +73,10 @@ public class GeneratedMapperTest {
     assertArrayEquals(sample.numbers, copy.numbers);
     assertEquals(sample.labels, copy.labels);
     assertEquals(sample.values, copy.values);
+    String defaultKey = "1970-01-01T00:00:00.000+0000";
     assertEquals(
-        sample.values, mapper.read(json.replace("\"0\":9", "\"1970-01-01T00:00:00Z\":9")).values);
+        sample.values, mapper.read(json.replace(defaultKey, "1970-01-01T00:00:00Z")).values);
+    assertEquals(sample.values, mapper.read(json.replace(defaultKey, "0")).values);
     assertNull(copy.missing);
     assertEquals(7, copy.first.getId());
     assertEquals("child", copy.first.name);

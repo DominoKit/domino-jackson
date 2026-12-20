@@ -20,6 +20,7 @@ import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.Date;
 import org.dominokit.jackson.GwtIncompatible;
 import org.dominokit.jackson.exception.JsonDeserializationException;
@@ -28,18 +29,25 @@ import org.dominokit.jackson.exception.JsonDeserializationException;
 @GwtIncompatible
 public class DefaultDateKeyParser<D extends Date> implements DateKeyParser<D> {
 
-  private static final DateTimeFormatter ISO_8601_FORMAT = DateTimeFormatter.ISO_DATE_TIME;
+  private static final DateTimeFormatter[] ISO_FORMATS = {
+    DateTimeFormatter.ISO_DATE_TIME,
+    // DefaultDateFormat writes a basic numeric offset, while ISO_DATE_TIME expects a colon.
+    DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSZ")
+        .withResolverStyle(ResolverStyle.STRICT)
+  };
   private static final SimpleDateFormat RFC_2822_FORMAT =
       new SimpleDateFormat("EEE, d MMM yyyy HH:mm:ss Z");
 
   /** {@inheritDoc} */
   @Override
   public D parse(String keyValue, DateDeserializer<D> deserializer) {
-    try {
-      return deserializer.deserializeDate(
-          new Date(Instant.from(ISO_8601_FORMAT.parse(keyValue)).toEpochMilli()));
-    } catch (IllegalArgumentException | ArithmeticException | DateTimeParseException e) {
-      // can happen if it's not the correct format
+    for (DateTimeFormatter format : ISO_FORMATS) {
+      try {
+        return deserializer.deserializeDate(
+            new Date(Instant.from(format.parse(keyValue)).toEpochMilli()));
+      } catch (IllegalArgumentException | ArithmeticException | DateTimeParseException e) {
+        // Try the next supported format.
+      }
     }
 
     // maybe it's in milliseconds
