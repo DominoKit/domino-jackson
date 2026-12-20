@@ -8,7 +8,7 @@
 
 # Domino-jackson
 
-[Domino-jackson](https://dominokit.com/solutions/domino-jackson/v1) is an annotation-processor-based JSON mapper that works on both the client side ([GWT](http://www.gwtproject.org/) and [J2CL](https://github.com/google/j2cl)) and the JVM. It is based on [gwt-jackson](https://github.com/nmorel/gwt-jackson); thanks to [Nicolas Morel](https://github.com/nmorel) for the original work.
+[Domino-jackson](https://dominokit.com/solutions/domino-jackson/v1) is an annotation-processor-based JSON mapper for the JVM, [GWT](http://www.gwtproject.org/), [J2CL](https://github.com/google/j2cl), and [TeaVM](#teavm) through an opt-in adapter. It is based on [gwt-jackson](https://github.com/nmorel/gwt-jackson); thanks to [Nicolas Morel](https://github.com/nmorel) for the original work.
 
 The same generated mappers can be used on the server and in the browser, enabling shared DTOs, easier testing, and consistent JSON behavior across environments.
 
@@ -18,6 +18,7 @@ The same generated mappers can be used on the server and in the browser, enablin
 - [Modules](#modules)
 - [Requirements](#requirements)
 - [Install](#install)
+- [TeaVM](#teavm)
 - [Quick example](#quick-example)
 - [Annotations](#annotations)
 - [Registry generation](#registry-generation)
@@ -42,6 +43,7 @@ Core capabilities include:
 
 - `domino-jackson`: runtime library, JSON reader/writer APIs, and GWT module resources.
 - `domino-jackson-processor`: annotation processor that generates mapper implementations and registries.
+- `domino-jackson-teavm`: opt-in runtime adapter for TeaVM JavaScript and WebAssembly GC (Wasm GC) output.
 
 ## Requirements
 
@@ -96,6 +98,31 @@ If you use GWT, add the module inherit:
 
 ```xml
 <inherits name="org.dominokit.jackson.Jackson"/>
+```
+
+## TeaVM
+
+Add the adapter dependency to the application you compile with TeaVM. Use the same Domino-jackson version for the adapter and annotation processor.
+
+```xml
+<dependency>
+  <groupId>org.dominokit</groupId>
+  <artifactId>domino-jackson-teavm</artifactId>
+  <version>${domino.jackson.version}</version>
+</dependency>
+```
+
+The adapter supports JavaScript and WebAssembly GC (Wasm GC) output. Call `TeaVMJackson.install()` at the start of the TeaVM entry point, before the first call to `JacksonContextProvider.get()` or any use of Jackson components. This includes static initialization that accesses a generated mapper or registry.
+
+```java
+import org.dominokit.jackson.teavm.TeaVMJackson;
+
+public class App {
+  public static void main(String[] args) {
+    TeaVMJackson.install();
+    PersonMapper mapper = PersonMapperImpl.INSTANCE;
+  }
+}
 ```
 
 ## Quick example
@@ -267,10 +294,11 @@ Domino-jackson supports polymorphic hierarchies using `@JsonTypeInfo` and `@Json
 
 ## Runtime contexts
 
-`JacksonContextProvider` selects an implementation appropriate for the runtime:
+`JacksonContextProvider` returns the installed context or lazily creates the default context for JVM and GWT/J2CL builds.
 
-- `ServerJacksonContext` for JVM environments.
-- `JsJacksonContext` for browser environments (GWT/J2CL), using native `JSON.stringify`.
+- On the JVM, the default context is `ServerJacksonContext`.
+- In GWT/J2CL builds, the default context uses the inherited `JsJacksonContext` implementation, including native `JSON.stringify`.
+- In TeaVM builds, `TeaVMJackson.install()` explicitly installs the TeaVM context.
 
 You can pass `JsonSerializationContext` and `JsonDeserializationContext` to control per-call options.
 
@@ -286,6 +314,30 @@ Typical commands:
 
 There are additional profiles such as `java17-tests` (adds `src/it/java`) and `java23-processors`
 for newer JDK-specific processor behavior.
+
+### TeaVM tests
+
+Run the TeaVM module and its reactor dependencies from the repository root with JDK 17 or newer.
+
+```sh
+mvn -pl domino-jackson-teavm -am test -B
+```
+
+To run only the generated mapper tests in that reactor, use the following command.
+
+```sh
+mvn -pl domino-jackson-teavm -am -Dtest=GeneratedMapperTest -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false test -B
+```
+
+The `teavm-browser-tests` profile activates automatically on JDK 17+. It uses TeaVM 0.16.0 and the `browser-chrome` runner for both JavaScript and Wasm GC. On Linux, make sure `google-chrome-stable` is on `PATH`. The runner starts headless Chrome and serves the compiled tests over local HTTP, so allow local HTTP and WebSocket connections. Test output is under `domino-jackson-teavm/target/teavm-tests`.
+
+Run the full reactor verification from the repository root on either JDK.
+
+```sh
+mvn verify -B -e
+```
+
+On JDK 11, the reactor builds the Java 11 adapter JAR and runs the existing JVM, GWT, and processor tests. TeaVM module test compilation and execution are skipped on that JDK. On JDK 17+, the same command also runs the TeaVM module tests, including both browser targets.
 
 ## Documentation
 

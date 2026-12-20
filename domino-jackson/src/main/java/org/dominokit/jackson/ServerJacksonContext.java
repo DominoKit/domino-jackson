@@ -24,11 +24,9 @@ import org.dominokit.jackson.stream.impl.DefaultIntegerStack;
 import org.dominokit.jackson.utils.DefaultDateFormat;
 
 /**
- * An implementation of {@link JacksonContext} that works in the JVM. This implementation extends
- * from browser implementation {@link JsJacksonContext} and has all its methods annotated as {@link
- * GwtIncompatible} The {@link JacksonContextProvider} will always return an instance of this class,
- * but for a browser environment when we compile the using GWT/J2CL all method are stripped out
- * leaving only the implementation from the super class thus it works in the browser.
+ * The default {@link JacksonContext} for JVM and GWT/J2CL builds. {@link JacksonContextProvider}
+ * creates it lazily when no context has been installed. GWT/J2CL compilation strips the {@link
+ * GwtIncompatible} overrides and uses the inherited {@link JsJacksonContext} implementation.
  */
 public class ServerJacksonContext extends JsJacksonContext {
 
