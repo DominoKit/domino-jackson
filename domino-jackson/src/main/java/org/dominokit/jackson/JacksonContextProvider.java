@@ -40,11 +40,7 @@ public class JacksonContextProvider {
    * @return a {@link org.dominokit.jackson.JacksonContext} object.
    */
   public static JacksonContext get() {
-    if (isNull(jacksonContext)) initContext();
+    if (isNull(jacksonContext)) jacksonContext = DefaultContextFactory.create();
     return jacksonContext;
-  }
-
-  private static void initContext() {
-    jacksonContext = new ServerJacksonContext();
   }
 }

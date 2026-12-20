@@ -27,7 +27,6 @@ import org.dominokit.jackson.deser.array.cast.DefaultShortArrayReader;
 import org.dominokit.jackson.deser.array.cast.DefaultStringArrayReader;
 import org.dominokit.jackson.deser.bean.DefaultMapLike;
 import org.dominokit.jackson.stream.impl.DefaultIntegerStack;
-import org.dominokit.jackson.utils.DefaultDateFormat;
 
 /** Java implementations used by TeaVM-generated applications. */
 public final class TeaVMJacksonContext implements JacksonContext {
@@ -36,7 +35,7 @@ public final class TeaVMJacksonContext implements JacksonContext {
 
   @Override
   public DateFormat dateFormat() {
-    return new DefaultDateFormat();
+    return new TeaVMDateFormat();
   }
 
   @Override

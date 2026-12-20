@@ -11,6 +11,7 @@
     <description>TeaVM runtime adapter for generated Domino Jackson mappers</description>
     <!-- The adapter is Java 11 compatible. TeaVM's browser test compiler runs on JDK 17+. -->
     <properties>
+        <teavm.version>0.16.0</teavm.version>
         <maven.test.skip>true</maven.test.skip>
     </properties>
     <dependencies>
@@ -18,6 +19,12 @@
             <groupId>org.dominokit</groupId>
             <artifactId>domino-jackson</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.teavm</groupId>
+            <artifactId>teavm-extension-spi</artifactId>
+            <version>${teavm.version}</version>
+            <scope>provided</scope>
         </dependency>
     </dependencies>
     <build>
@@ -39,7 +46,6 @@
             <properties>
                 <maven.test.skip>false</maven.test.skip>
                 <asm.version>9.10.1</asm.version>
-                <teavm.version>0.16.0</teavm.version>
             </properties>
             <dependencyManagement>
                 <dependencies>

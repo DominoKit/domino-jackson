@@ -77,6 +77,12 @@ public class GeneratedMapperTest {
     assertEquals(
         sample.values, mapper.read(json.replace(defaultKey, "1970-01-01T00:00:00Z")).values);
     assertEquals(sample.values, mapper.read(json.replace(defaultKey, "0")).values);
+    JsonDeserializationException invalidKey =
+        assertThrows(
+            JsonDeserializationException.class,
+            () -> mapper.read(json.replace(defaultKey, "invalid-key")));
+    assertTrue(
+        invalidKey.getMessage().contains("Cannot parse the keyValue 'invalid-key' as a date"));
     assertNull(copy.missing);
     assertEquals(7, copy.first.getId());
     assertEquals("child", copy.first.name);

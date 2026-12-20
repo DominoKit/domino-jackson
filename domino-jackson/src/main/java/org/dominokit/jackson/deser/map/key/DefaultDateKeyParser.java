@@ -59,7 +59,10 @@ public class DefaultDateKeyParser<D extends Date> implements DateKeyParser<D> {
 
     // or in RFC-2822
     try {
-      return deserializer.deserializeDate(RFC_2822_FORMAT.parse(keyValue));
+      Date parsed = RFC_2822_FORMAT.parse(keyValue);
+      if (parsed != null) {
+        return deserializer.deserializeDate(parsed);
+      }
     } catch (IllegalArgumentException | ParseException e) {
       // can happen if it's not the correct format
     }
