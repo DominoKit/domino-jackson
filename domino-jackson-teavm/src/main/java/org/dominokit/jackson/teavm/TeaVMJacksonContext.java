@@ -16,8 +16,11 @@
 package org.dominokit.jackson.teavm;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.dominokit.jackson.JacksonContext;
 import org.dominokit.jackson.JsonDeserializerParameters;
 import org.dominokit.jackson.JsonSerializerParameters;
@@ -38,6 +41,9 @@ public final class TeaVMJacksonContext implements JacksonContext {
 
   @Override
   public double parseDouble(String text) {
+    if (text.indexOf('x') >= 0 || text.indexOf('X') >= 0) {
+      return Double.longBitsToDouble(hexBits(text, 52, Double.MIN_EXPONENT));
+    }
     double value = Double.parseDouble(text);
     // TeaVM can round subnormals to zero. Preserve the sign of an actual zero.
     if (Math.abs(value) < Double.MIN_NORMAL
@@ -50,6 +56,9 @@ public final class TeaVMJacksonContext implements JacksonContext {
 
   @Override
   public float parseFloat(String text) {
+    if (text.indexOf('x') >= 0 || text.indexOf('X') >= 0) {
+      return Float.intBitsToFloat((int) hexBits(text, 23, Float.MIN_EXPONENT));
+    }
     float value = Float.parseFloat(text);
     if (Math.abs(value) <= Float.MIN_NORMAL) {
       int bits = (int) subnormalBits(text, Float.MIN_VALUE);
@@ -58,12 +67,62 @@ public final class TeaVMJacksonContext implements JacksonContext {
     return value;
   }
 
+  // TeaVM 0.16's Float and Double parsers accept decimal input only. A Java
+  // hexadecimal literal gives the exact binary significand and exponent.
+  private static long hexBits(String text, int fractionBits, int minExponent) {
+    Matcher hex =
+        Pattern.compile(
+                "([+-]?)0[xX]([0-9a-fA-F]*)(?:\\.([0-9a-fA-F]*))?[pP]([+-]?)([0-9]+)[fFdD]?")
+            .matcher(text.trim());
+    if (!hex.matches()) {
+      throw new NumberFormatException(text);
+    }
+    String fraction = hex.group(3) == null ? "" : hex.group(3);
+    BigInteger digits = new BigInteger(hex.group(2) + fraction, 16);
+    long sign =
+        hex.group(1).equals("-") ? (fractionBits == 23 ? Integer.MIN_VALUE : Long.MIN_VALUE) : 0;
+    // A larger exponent exceeds the range even after shifting every possible
+    // fractional digit in a Java String. Clamp it before computing the scale.
+    String power = hex.group(5);
+    long magnitude = 0;
+    for (int i = 0; i < power.length() && magnitude < 10_000_000_000L; i++) {
+      magnitude = magnitude * 10 + (power.charAt(i) - '0');
+    }
+    long exponent =
+        (hex.group(4).equals("-") ? -magnitude : magnitude)
+            - 4L * fraction.length()
+            + digits.bitLength()
+            - 1;
+    if (digits.signum() == 0 || exponent < minExponent - fractionBits - 1) {
+      return sign;
+    }
+    if (exponent > 1 - minExponent) {
+      return sign | ((3L - 2L * minExponent) << fractionBits);
+    }
+
+    // Round to nearest, ties to even. Subnormals have fewer significant bits.
+    int normalized = Math.max((int) exponent, minExponent);
+    int shift = digits.bitLength() - 1 - fractionBits + normalized - (int) exponent;
+    long mantissa = digits.shiftRight(shift).longValue();
+    if (shift > 0
+        && digits.testBit(shift - 1)
+        && (digits.getLowestSetBit() < shift - 1 || (mantissa & 1) != 0)) {
+      mantissa++;
+    }
+    // The implicit leading bit supplies the first biased exponent unit.
+    return sign | (((long) (normalized - minExponent) << fractionBits) + mantissa);
+  }
+
   // Each successive subnormal bit pattern adds one MIN_VALUE. Round once in
   // units of that spacing so decimals near a float midpoint never go through double.
   private static long subnormalBits(String text, double spacing) {
     BigDecimal decimal;
     try {
-      decimal = new BigDecimal(text.trim());
+      String literal = text.trim();
+      if ("fFdD".indexOf(literal.charAt(literal.length() - 1)) >= 0) {
+        literal = literal.substring(0, literal.length() - 1);
+      }
+      decimal = new BigDecimal(literal);
     } catch (NumberFormatException outOfRange) {
       // The platform parser already accepted the number. A negative exponent
       // outside BigDecimal's scale range underflows even the smallest double.

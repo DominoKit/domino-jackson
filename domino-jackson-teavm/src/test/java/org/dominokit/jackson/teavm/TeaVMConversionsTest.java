@@ -73,6 +73,43 @@ public class TeaVMConversionsTest {
   }
 
   @Test
+  public void parsesSuffixedSubnormals() {
+    for (String suffix : new String[] {"f", "F", "d", "D"}) {
+      assertEquals(
+          Float.valueOf(Float.MIN_VALUE), Float.valueOf(context.parseFloat("1e-45" + suffix)));
+      assertEquals(
+          Double.valueOf(-Double.MIN_VALUE),
+          Double.valueOf(context.parseDouble(" -5e-324" + suffix + " ")));
+    }
+  }
+
+  @Test
+  public void parsesHexadecimalFloats() {
+    assertEquals(Float.valueOf(Float.MIN_VALUE), Float.valueOf(context.parseFloat("0x1p-149")));
+    assertEquals(
+        Float.valueOf(-Float.MIN_VALUE), Float.valueOf(context.parseFloat(" -0X.8P-148f ")));
+    assertEquals(Float.valueOf(0.0f), Float.valueOf(context.parseFloat("0x1p-150")));
+    assertEquals(
+        Float.valueOf(Float.MIN_VALUE),
+        Float.valueOf(context.parseFloat("0x1.00000000000001p-150D")));
+    assertEquals(Float.valueOf(3.0f), Float.valueOf(context.parseFloat("+0x1.8p+1")));
+    assertEquals(
+        Float.valueOf(Float.MAX_VALUE), Float.valueOf(context.parseFloat("0x1.fffffep127")));
+    assertEquals(
+        Float.valueOf(Float.POSITIVE_INFINITY),
+        Float.valueOf(context.parseFloat("0x1.ffffffp127")));
+    assertEquals(
+        Float.valueOf(-0.0f), Float.valueOf(context.parseFloat("-0x1p-999999999999999999999")));
+    assertEquals(
+        Double.valueOf(Double.MIN_VALUE), Double.valueOf(context.parseDouble("0x1p-1074")));
+    assertEquals(
+        Double.valueOf(Double.MAX_VALUE),
+        Double.valueOf(context.parseDouble("0x1.fffffffffffffp1023")));
+    assertThrows(NumberFormatException.class, () -> context.parseFloat("0x1"));
+    assertThrows(NumberFormatException.class, () -> context.parseFloat("0x.p1"));
+  }
+
+  @Test
   public void rejectsNullSqlTime() {
     assertThrows(IllegalArgumentException.class, () -> context.dateFormat().parseSqlTime(null));
   }
