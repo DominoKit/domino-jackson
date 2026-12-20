@@ -42,8 +42,8 @@ public final class TeaVMJacksonContext implements JacksonContext {
     // TeaVM can round subnormals to zero. Preserve the sign of an actual zero.
     if (Math.abs(value) < Double.MIN_NORMAL
         && (text.length() > 308 || text.indexOf('E') >= 0 || text.indexOf('e') >= 0)) {
-      double exact = new BigDecimal(text.trim()).doubleValue();
-      return exact == 0 ? Math.copySign(0, value) : exact;
+      long bits = subnormalBits(text, Double.MIN_VALUE);
+      return Math.copySign(Double.longBitsToDouble(bits), value);
     }
     return value;
   }
@@ -51,10 +51,31 @@ public final class TeaVMJacksonContext implements JacksonContext {
   @Override
   public float parseFloat(String text) {
     float value = Float.parseFloat(text);
-    if (Math.abs(value) < Float.MIN_NORMAL) {
-      return asFloat(Double.parseDouble(text));
+    if (Math.abs(value) <= Float.MIN_NORMAL) {
+      int bits = (int) subnormalBits(text, Float.MIN_VALUE);
+      return Math.copySign(Float.intBitsToFloat(bits), value);
     }
     return value;
+  }
+
+  // Each successive subnormal bit pattern adds one MIN_VALUE. Round once in
+  // units of that spacing so decimals near a float midpoint never go through double.
+  private static long subnormalBits(String text, double spacing) {
+    BigDecimal decimal;
+    try {
+      decimal = new BigDecimal(text.trim());
+    } catch (NumberFormatException outOfRange) {
+      // The platform parser already accepted the number. A negative exponent
+      // outside BigDecimal's scale range underflows even the smallest double.
+      return 0;
+    }
+    // Avoid scaling enormous powers of ten for values below 1e-324.
+    if (decimal.signum() == 0
+        || decimal.scale() <= 0
+        || decimal.scale() - decimal.precision() >= 324) {
+      return 0;
+    }
+    return decimal.abs().divide(new BigDecimal(spacing), 0, RoundingMode.HALF_EVEN).longValue();
   }
 
   // A cast alone can retain double precision on the JavaScript target.

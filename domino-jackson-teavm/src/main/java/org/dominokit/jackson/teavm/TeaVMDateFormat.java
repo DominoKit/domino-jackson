@@ -28,6 +28,9 @@ final class TeaVMDateFormat extends DefaultDateFormat {
   @Override
   @SuppressWarnings("deprecation")
   public Time parseSqlTime(String text) {
+    if (text == null) {
+      throw new IllegalArgumentException("SQL time cannot be null");
+    }
     // TeaVM Date's component constructor calls setYear, which throws on a Time instance.
     // Construct a plain local date first, using the same epoch day as Time.valueOf.
     int first = text.indexOf(':');

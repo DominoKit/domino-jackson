@@ -18,6 +18,7 @@ package org.dominokit.jackson.teavm;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
+import java.math.BigDecimal;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.teavm.junit.TeaVMTestRunner;
@@ -44,6 +45,36 @@ public class TeaVMConversionsTest {
     assertEquals(Double.valueOf(-0.0), Double.valueOf(context.parseDouble("-0.0e0")));
     assertEquals(Double.valueOf(-0.0), Double.valueOf(context.parseDouble("-1e-325")));
     assertEquals(Float.valueOf(-0.0f), Float.valueOf(context.parseFloat("-1e-50")));
+  }
+
+  @Test
+  public void roundsSubnormalFloatsOnce() {
+    assertEquals(
+        Float.valueOf(Float.MIN_VALUE),
+        Float.valueOf(context.parseFloat("7.0064923216240853547e-46")));
+    assertEquals(
+        Float.valueOf(-Float.MIN_VALUE),
+        Float.valueOf(context.parseFloat("-7.0064923216240853547e-46")));
+    assertEquals(
+        Float.valueOf(0.0f), Float.valueOf(context.parseFloat("7.0064923216240853546e-46")));
+    BigDecimal half = new BigDecimal(Float.MIN_VALUE).divide(BigDecimal.valueOf(2));
+    assertEquals(Float.valueOf(0.0f), Float.valueOf(context.parseFloat(half.toString())));
+    assertEquals(
+        Float.valueOf(2 * Float.MIN_VALUE),
+        Float.valueOf(context.parseFloat(half.multiply(BigDecimal.valueOf(3)).toString())));
+  }
+
+  @Test
+  public void preservesSignedZeroForExtremeExponents() {
+    assertEquals(Double.valueOf(0.0), Double.valueOf(context.parseDouble("1e-2147483648")));
+    assertEquals(Double.valueOf(-0.0), Double.valueOf(context.parseDouble("-1e-2147483648")));
+    assertEquals(Float.valueOf(-0.0f), Float.valueOf(context.parseFloat("-1e-2147483648")));
+    assertEquals(Float.valueOf(0.0f), Float.valueOf(context.parseFloat("1e-2147483647")));
+  }
+
+  @Test
+  public void rejectsNullSqlTime() {
+    assertThrows(IllegalArgumentException.class, () -> context.dateFormat().parseSqlTime(null));
   }
 
   @Test
