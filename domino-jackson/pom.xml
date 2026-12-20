@@ -66,6 +66,13 @@
                 <configuration>
                     <moduleName>org.dominokit.jackson.Jackson</moduleName>
                     <moduleShortName>jackson</moduleShortName>
+                    <includes>
+                        <!-- Keep the gwt:test default suites alongside standalone JVM tests. -->
+                        <include>**/*Suite.java</include>
+                        <include>**/*SuiteNoBrowser.java</include>
+                        <include>**/JacksonContextProviderTest.java</include>
+                        <include>**/DefaultDateKeyParserTest.java</include>
+                    </includes>
                 </configuration>
             </plugin>
         </plugins>

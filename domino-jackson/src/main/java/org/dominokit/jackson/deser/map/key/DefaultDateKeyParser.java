@@ -42,29 +42,32 @@ public class DefaultDateKeyParser<D extends Date> implements DateKeyParser<D> {
   @Override
   public D parse(String keyValue, DateDeserializer<D> deserializer) {
     for (DateTimeFormatter format : ISO_FORMATS) {
+      long millis;
       try {
-        return deserializer.deserializeDate(
-            new Date(Instant.from(format.parse(keyValue)).toEpochMilli()));
+        millis = Instant.from(format.parse(keyValue)).toEpochMilli();
       } catch (IllegalArgumentException | ArithmeticException | DateTimeParseException e) {
-        // Try the next supported format.
+        continue;
       }
+      return deserializer.deserializeDate(new Date(millis));
     }
 
-    // maybe it's in milliseconds
+    long millis;
     try {
-      return deserializer.deserializeMillis(Long.parseLong(keyValue));
+      millis = Long.parseLong(keyValue);
     } catch (NumberFormatException e) {
-      // can happen if the keyValue is string-based like an ISO-8601 format
+      return deserializer.deserializeDate(parseRfc2822(keyValue));
     }
+    return deserializer.deserializeMillis(millis);
+  }
 
-    // or in RFC-2822
+  private Date parseRfc2822(String keyValue) {
     try {
       Date parsed = RFC_2822_FORMAT.parse(keyValue);
       if (parsed != null) {
-        return deserializer.deserializeDate(parsed);
+        return parsed;
       }
     } catch (IllegalArgumentException | ParseException e) {
-      // can happen if it's not the correct format
+      // No supported format matched this key.
     }
 
     throw new JsonDeserializationException(
