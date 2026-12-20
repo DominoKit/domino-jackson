@@ -51,6 +51,7 @@
     <modules>
         <module>domino-jackson</module>
         <module>domino-jackson-processor</module>
+        <module>domino-jackson-teavm</module>
     </modules>
 
     <properties>

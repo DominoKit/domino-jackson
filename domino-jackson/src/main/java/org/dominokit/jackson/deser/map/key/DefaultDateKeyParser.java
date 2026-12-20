@@ -36,8 +36,9 @@ public class DefaultDateKeyParser<D extends Date> implements DateKeyParser<D> {
   @Override
   public D parse(String keyValue, DateDeserializer<D> deserializer) {
     try {
-      return deserializer.deserializeDate(Date.from(Instant.from(ISO_8601_FORMAT.parse(keyValue))));
-    } catch (IllegalArgumentException | DateTimeParseException e) {
+      return deserializer.deserializeDate(
+          new Date(Instant.from(ISO_8601_FORMAT.parse(keyValue)).toEpochMilli()));
+    } catch (IllegalArgumentException | ArithmeticException | DateTimeParseException e) {
       // can happen if it's not the correct format
     }
 

@@ -115,7 +115,10 @@ public final class DefaultDateFormat implements JacksonContext.DateFormat {
    * <p>Format a date using {@link #DATE_FORMAT_STR_ISO8601} and {@link ZoneId} given in parameter
    */
   public String format(ZoneId timeZone, Date date) {
-    return DefaultDateFormat.DATE_FORMAT_STR_ISO8601.withZone(timeZone).format(date.toInstant());
+    if (date instanceof java.sql.Date || date instanceof java.sql.Time) {
+      throw new UnsupportedOperationException();
+    }
+    return format(DATE_FORMAT_STR_ISO8601, timeZone, date);
   }
 
   /**
@@ -128,9 +131,11 @@ public final class DefaultDateFormat implements JacksonContext.DateFormat {
    * @return the formatted date
    */
   public String format(DateTimeFormatter format, ZoneId timeZone, Date date) {
-    if (date instanceof java.sql.Date || date instanceof java.sql.Time)
-      return format.withZone(timeZone).format(new Date(date.getTime()).toInstant());
-    return format.withZone(timeZone).format(date.toInstant());
+    Instant instant =
+        date instanceof java.sql.Timestamp
+            ? ((java.sql.Timestamp) date).toInstant()
+            : Instant.ofEpochMilli(date.getTime());
+    return format.withZone(timeZone).format(instant);
   }
 
   /**
@@ -226,7 +231,12 @@ public final class DefaultDateFormat implements JacksonContext.DateFormat {
    * @return the parsed date
    */
   public Date parse(DateTimeFormatter format, String date) {
-    return Date.from(Instant.from(format.parse(date)));
+    Instant instant = Instant.from(format.parse(date));
+    try {
+      return new Date(instant.toEpochMilli());
+    } catch (ArithmeticException overflow) {
+      throw new IllegalArgumentException(overflow);
+    }
   }
 
   /**

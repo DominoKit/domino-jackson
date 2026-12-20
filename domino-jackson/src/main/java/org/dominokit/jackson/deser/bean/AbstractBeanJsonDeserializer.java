@@ -450,7 +450,9 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
     while (JsonToken.NAME.equals(reader.peek())) {
       String propertyName = reader.nextName();
 
-      requiredPropertiesLeft.remove(propertyName);
+      if (!requiredPropertiesLeft.isEmpty()) {
+        requiredPropertiesLeft.remove(propertyName);
+      }
 
       if (ignoredProperties.contains(propertyName)) {
         reader.skipValue();
@@ -485,7 +487,9 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
       for (Entry<String, String> bufferedProperty : bufferedProperties.entrySet()) {
         String propertyName = bufferedProperty.getKey();
 
-        requiredPropertiesLeft.remove(propertyName);
+        if (!requiredPropertiesLeft.isEmpty()) {
+          requiredPropertiesLeft.remove(propertyName);
+        }
 
         if (ignoredProperties.contains(propertyName)) {
           continue;
