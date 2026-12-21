@@ -116,6 +116,31 @@ public class PolymorphicTest {
   @JSONMapper
   interface NullDefaultImplementationMapper extends ObjectMapper<NullDefaultImplementationBase> {}
 
+  @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.PROPERTY)
+  @JsonSubTypes(@JsonSubTypes.Type(value = ClassIdChild.class))
+  interface ClassIdBase {}
+
+  public static class ClassIdChild implements ClassIdBase {
+    public String value;
+  }
+
+  @JSONMapper
+  interface ClassIdMapper extends ObjectMapper<ClassIdBase> {}
+
+  @JsonTypeInfo(use = JsonTypeInfo.Id.MINIMAL_CLASS, include = JsonTypeInfo.As.PROPERTY)
+  @JsonSubTypes({
+    @JsonSubTypes.Type(value = MinimalClassIdChild.class),
+    @JsonSubTypes.Type(value = org.dominokit.external.ExternalMinimalClassIdChild.class)
+  })
+  public interface MinimalClassIdBase {}
+
+  public static class MinimalClassIdChild implements MinimalClassIdBase {
+    public String value;
+  }
+
+  @JSONMapper
+  interface MinimalClassIdMapper extends ObjectMapper<MinimalClassIdBase> {}
+
   private final VisibleTypeMapper VISIBLE_TYPE_MAPPER =
       new PolymorphicTest_VisibleTypeMapperImpl();
   private final ExplicitlyVisibleTypeMapper EXPLICITLY_VISIBLE_TYPE_MAPPER =
@@ -126,6 +151,9 @@ public class PolymorphicTest {
       new PolymorphicTest_DefaultImplementationMapperImpl();
   private final NullDefaultImplementationMapper NULL_DEFAULT_IMPLEMENTATION_MAPPER =
       new PolymorphicTest_NullDefaultImplementationMapperImpl();
+  private final ClassIdMapper CLASS_ID_MAPPER = new PolymorphicTest_ClassIdMapperImpl();
+  private final MinimalClassIdMapper MINIMAL_CLASS_ID_MAPPER =
+      new PolymorphicTest_MinimalClassIdMapperImpl();
 
   @JSONMapper
   interface PolymorphicBaseMapper extends ObjectMapper<PolymorphicBaseInterface> {}
@@ -192,6 +220,50 @@ public class PolymorphicTest {
     assertNull(NULL_DEFAULT_IMPLEMENTATION_MAPPER.read("{\"value\":\"missing\"}"));
     assertNull(
         NULL_DEFAULT_IMPLEMENTATION_MAPPER.read("{\"kind\":\"unknown\",\"value\":\"unknown\"}"));
+  }
+
+  @Test
+  public void classTypeIdsUseFullyQualifiedBinaryClassNames() {
+    ClassIdChild child = new ClassIdChild();
+    child.value = "class";
+
+    String json = CLASS_ID_MAPPER.write(child);
+
+    assertEquals(
+        "{\"@class\":\"org.dominokit.jackson.processor.PolymorphicTest$ClassIdChild\",\"value\":\"class\"}",
+        json);
+    ClassIdBase result = CLASS_ID_MAPPER.read(json);
+    assertEquals(ClassIdChild.class, result.getClass());
+    assertEquals("class", ((ClassIdChild) result).value);
+  }
+
+  @Test
+  public void minimalClassTypeIdsUseNamesRelativeToTheBasePackage() {
+    MinimalClassIdChild child = new MinimalClassIdChild();
+    child.value = "minimal";
+
+    String json = MINIMAL_CLASS_ID_MAPPER.write(child);
+
+    assertEquals("{\"@c\":\".PolymorphicTest$MinimalClassIdChild\",\"value\":\"minimal\"}", json);
+    MinimalClassIdBase result = MINIMAL_CLASS_ID_MAPPER.read(json);
+    assertEquals(MinimalClassIdChild.class, result.getClass());
+    assertEquals("minimal", ((MinimalClassIdChild) result).value);
+  }
+
+  @Test
+  public void minimalClassTypeIdsUseFullNamesForUnrelatedPackages() {
+    org.dominokit.external.ExternalMinimalClassIdChild child =
+        new org.dominokit.external.ExternalMinimalClassIdChild();
+    child.value = "external";
+
+    String json = MINIMAL_CLASS_ID_MAPPER.write(child);
+
+    assertEquals(
+        "{\"@c\":\"org.dominokit.external.ExternalMinimalClassIdChild\",\"value\":\"external\"}",
+        json);
+    MinimalClassIdBase result = MINIMAL_CLASS_ID_MAPPER.read(json);
+    assertEquals(child.getClass(), result.getClass());
+    assertEquals("external", ((org.dominokit.external.ExternalMinimalClassIdChild) result).value);
   }
 
   @Test

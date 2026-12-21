@@ -689,20 +689,33 @@ public class Type {
       Optional<TypeElement> subTypesElement = findAnnotated(hierarchy, JsonSubTypes.class);
       if (typeInfoElement.isPresent()) {
         JsonTypeInfo typeInfo = typeInfoElement.get().getAnnotation(JsonTypeInfo.class);
-        if (typeInfo.use() == JsonTypeInfo.Id.NAME) {
-          Map<String, TypeMirror> subTypes = new LinkedHashMap<>();
+        if (typeInfo.use() == JsonTypeInfo.Id.NAME
+            || typeInfo.use() == JsonTypeInfo.Id.CLASS
+            || typeInfo.use() == JsonTypeInfo.Id.MINIMAL_CLASS) {
+          Map<String, TypeMirror> declaredSubTypes = new LinkedHashMap<>();
           if (subTypesElement.isPresent()) {
-            subTypes.putAll(getSubtypeTypeMirrors(subTypesElement.get()));
+            declaredSubTypes.putAll(getSubtypeTypeMirrors(subTypesElement.get()));
           }
           if (subTypesElement.isPresent() && !subTypesElement.get().equals(beanElement)) {
-            subTypes = assignableSubTypes(subTypes, type);
+            declaredSubTypes = assignableSubTypes(declaredSubTypes, type);
           }
           TypeMirror defaultImpl =
               getClassValueFromAnnotation(typeInfoElement.get(), JsonTypeInfo.class, "defaultImpl")
                   .filter(defaultType -> !isNoDefaultImpl(defaultType))
                   .orElse(null);
+          Map<String, TypeMirror> subTypes = new LinkedHashMap<>();
+          for (Map.Entry<String, TypeMirror> subtypeEntry : declaredSubTypes.entrySet()) {
+            TypeMirror subtype = subtypeEntry.getValue();
+            TypeElement subtypeElement = MoreTypes.asTypeElement(subtype);
+            String typeId =
+                typeInfo.use() == JsonTypeInfo.Id.NAME
+                    ? subtypeEntry.getKey()
+                    : getTypeId(typeInfo.use(), beanElement, subtypeElement);
+            subTypes.put(typeId, subtype);
+          }
           if (defaultImpl != null && !isNullDefaultImpl(defaultImpl)) {
-            subTypes.putIfAbsent(getDefaultTypeName(defaultImpl), defaultImpl);
+            TypeElement defaultElement = MoreTypes.asTypeElement(defaultImpl);
+            subTypes.putIfAbsent(getTypeId(typeInfo.use(), beanElement, defaultElement), defaultImpl);
           }
           subTypeInfo =
               new SubTypesInfo(
@@ -735,6 +748,28 @@ public class Type {
     return typeName != null && !typeName.value().isEmpty()
         ? typeName.value()
         : subtypeElement.getSimpleName().toString();
+  }
+
+  private static String getTypeId(
+      JsonTypeInfo.Id id, TypeElement baseType, TypeElement subtype) {
+    if (id == JsonTypeInfo.Id.NAME) {
+      return getDefaultTypeName(subtype.asType());
+    }
+
+    String binaryName = elementUtils.getBinaryName(subtype).toString();
+    if (id == JsonTypeInfo.Id.CLASS) {
+      return binaryName;
+    }
+
+    String basePackage = elementUtils.getPackageOf(baseType).getQualifiedName().toString();
+    String subtypePackage = elementUtils.getPackageOf(subtype).getQualifiedName().toString();
+    if (subtypePackage.equals(basePackage)) {
+      return "." + binaryName.substring(basePackage.isEmpty() ? 0 : basePackage.length() + 1);
+    }
+    if (!basePackage.isEmpty() && subtypePackage.startsWith(basePackage + ".")) {
+      return "." + binaryName.substring(basePackage.length() + 1);
+    }
+    return binaryName;
   }
 
   /**
