@@ -15,11 +15,12 @@
  */
 package org.dominokit.jackson.processor;
 
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.JsonTypeName;
 import java.io.File;
 import java.io.PrintWriter;
 import java.nio.file.Files;
@@ -69,10 +70,34 @@ public class PolymorphicTest {
   @JSONMapper
   interface ExplicitlyVisibleTypeMapper extends ObjectMapper<ExplicitlyVisibleTypeBase> {}
 
+  @JsonTypeInfo(
+      use = JsonTypeInfo.Id.NAME,
+      include = JsonTypeInfo.As.PROPERTY,
+      property = "kind")
+  @JsonSubTypes({
+    @JsonSubTypes.Type(value = DefaultNamedTypeChild.class),
+    @JsonSubTypes.Type(value = JsonNamedTypeChild.class)
+  })
+  interface DefaultSubtypeNameBase {}
+
+  public static class DefaultNamedTypeChild implements DefaultSubtypeNameBase {
+    public String value;
+  }
+
+  @JsonTypeName("json-name")
+  public static class JsonNamedTypeChild implements DefaultSubtypeNameBase {
+    public String value;
+  }
+
+  @JSONMapper
+  interface DefaultSubtypeNameMapper extends ObjectMapper<DefaultSubtypeNameBase> {}
+
   private final VisibleTypeMapper VISIBLE_TYPE_MAPPER =
       new PolymorphicTest_VisibleTypeMapperImpl();
   private final ExplicitlyVisibleTypeMapper EXPLICITLY_VISIBLE_TYPE_MAPPER =
       new PolymorphicTest_ExplicitlyVisibleTypeMapperImpl();
+  private final DefaultSubtypeNameMapper DEFAULT_SUBTYPE_NAME_MAPPER =
+      new PolymorphicTest_DefaultSubtypeNameMapperImpl();
 
   @JSONMapper
   interface PolymorphicBaseMapper extends ObjectMapper<PolymorphicBaseInterface> {}
@@ -108,6 +133,17 @@ public class PolymorphicTest {
 
     assertEquals(ExplicitlyVisibleTypeChild.class, result.getClass());
     assertEquals("child", ((ExplicitlyVisibleTypeChild) result).kind);
+  }
+
+  @Test
+  public void subtypeNamesDefaultToClassNameOrJsonTypeName() {
+    DefaultSubtypeNameBase classNameResult =
+        DEFAULT_SUBTYPE_NAME_MAPPER.read("{\"kind\":\"DefaultNamedTypeChild\"}");
+    DefaultSubtypeNameBase jsonTypeNameResult =
+        DEFAULT_SUBTYPE_NAME_MAPPER.read("{\"kind\":\"json-name\"}");
+
+    assertEquals(DefaultNamedTypeChild.class, classNameResult.getClass());
+    assertEquals(JsonNamedTypeChild.class, jsonTypeNameResult.getClass());
   }
 
   @Test

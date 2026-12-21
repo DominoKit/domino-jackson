@@ -789,47 +789,35 @@ public class Type {
             .flatMap(entry -> subtypeMirrors(entry.getValue()).stream())
             .collect(Collectors.toList());
 
-    return subTypes.stream()
-        .collect(
-            Collectors.toMap(
-                am ->
-                    am
-                        .getElementValues()
-                        .entrySet()
-                        .stream() // create a stream from all element values map entries for a given
-                        // JsonSubType.Type
-                        .filter(
-                            entry ->
-                                entry
-                                    .getKey()
-                                    .getSimpleName()
-                                    .toString()
-                                    .equals("name")) // find "name" element
-                        .map(
-                            entry ->
-                                (String)
-                                    entry
-                                        .getValue()
-                                        .getValue()) // get the value from "name" element, which is
-                        // a String
-                        .findFirst()
-                        .orElse(null),
-                am ->
-                    am
-                        .getElementValues()
-                        .entrySet()
-                        .stream() // create a stream from all element values map entries for a given
-                        // JsonSubType.Type
-                        .filter(
-                            entry ->
-                                entry
-                                    .getKey()
-                                    .getSimpleName()
-                                    .toString()
-                                    .equals("value")) // find "name" element
-                        .map(entry -> (TypeMirror) entry.getValue().getValue())
-                        .findFirst()
-                        .orElse(null)));
+    Map<String, TypeMirror> result = new LinkedHashMap<>();
+    for (AnnotationMirror subType : subTypes) {
+      Map<? extends ExecutableElement, ? extends AnnotationValue> values =
+          elementUtils.getElementValuesWithDefaults(subType);
+      TypeMirror typeMirror = null;
+      String name = null;
+      for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry :
+          values.entrySet()) {
+        String elementName = entry.getKey().getSimpleName().toString();
+        if ("value".equals(elementName)) {
+          typeMirror = (TypeMirror) entry.getValue().getValue();
+        } else if ("name".equals(elementName)) {
+          name = (String) entry.getValue().getValue();
+        }
+      }
+
+      if (typeMirror != null) {
+        if (name == null || name.isEmpty()) {
+          TypeElement subtypeElement = MoreTypes.asTypeElement(typeMirror);
+          JsonTypeName typeName = subtypeElement.getAnnotation(JsonTypeName.class);
+          name =
+              typeName != null && !typeName.value().isEmpty()
+                  ? typeName.value()
+                  : subtypeElement.getSimpleName().toString();
+        }
+        result.put(name, typeMirror);
+      }
+    }
+    return result;
   }
 
   /**
