@@ -285,7 +285,10 @@ Fields declared in superclasses are included during serialization/deserializatio
 
 Domino-jackson supports polymorphic hierarchies using `@JsonTypeInfo` and `@JsonSubTypes` with these limitations:
 
-- Only `@JsonTypeInfo(use = Id.NAME)` is supported.
+- Supported type ID strategies are `Id.NAME`, `Id.CLASS`, and `Id.MINIMAL_CLASS`.
+- Supported inclusion modes are `As.PROPERTY`, `As.WRAPPER_OBJECT`, `As.WRAPPER_ARRAY`, and `As.EXISTING_PROPERTY`.
+- `As.EXTERNAL_PROPERTY` is supported only when declared on a singular bean-valued property; collections, arrays, and maps are not supported.
+- `Id.CUSTOM` is not supported. Correct support needs a resolver contract that works on JVM, GWT, and TeaVM without depending on Jackson databind runtime APIs, generated code that restricts resolution to the declared `@JsonSubTypes` set without runtime class discovery, and cross-target tests for serialization and deserialization. Until that exists, the annotation processor reports an error instead of silently generating a mapper without type IDs.
 - Base and subtypes must not be generic types.
 - Unbounded wildcards are not supported.
 - Mapper definitions cannot use wildcards or type variables in the mapped type.

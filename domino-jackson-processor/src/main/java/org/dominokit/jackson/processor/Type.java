@@ -690,12 +690,18 @@ public class Type {
       Optional<TypeElement> subTypesElement = findAnnotated(hierarchy, JsonSubTypes.class);
       if (typeInfoElement.isPresent()) {
         JsonTypeInfo typeInfo = typeInfoElement.get().getAnnotation(JsonTypeInfo.class);
+        if (typeInfo.use() == JsonTypeInfo.Id.CUSTOM) {
+          reportUnsupportedCustomTypeId(typeInfoElement.get());
+        }
         if (typeInfo.include() == JsonTypeInfo.As.EXTERNAL_PROPERTY) {
           ObjectMapperProcessor.messager.printMessage(
               Diagnostic.Kind.ERROR,
               "JsonTypeInfo.As.EXTERNAL_PROPERTY is supported only on singular bean properties",
               typeInfoElement.get());
         }
+        // Id.CUSTOM remains unsupported: Jackson's TypeIdResolver depends on databind runtime
+        // types absent from GWT. See the README polymorphism section for the requirements for
+        // implementing it across JVM, GWT, and TeaVM.
         if (typeInfo.use() == JsonTypeInfo.Id.NAME
             || typeInfo.use() == JsonTypeInfo.Id.CLASS
             || typeInfo.use() == JsonTypeInfo.Id.MINIMAL_CLASS) {
@@ -744,7 +750,13 @@ public class Type {
   public static SubTypesInfo getExternalPropertySubTypes(
       Element property, TypeMirror propertyType) {
     JsonTypeInfo typeInfo = property.getAnnotation(JsonTypeInfo.class);
-    if (typeInfo == null || typeInfo.include() != JsonTypeInfo.As.EXTERNAL_PROPERTY) {
+    if (typeInfo == null) {
+      return SubTypesInfo.emtpy();
+    }
+    if (typeInfo.use() == JsonTypeInfo.Id.CUSTOM) {
+      reportUnsupportedCustomTypeId(property);
+    }
+    if (typeInfo.include() != JsonTypeInfo.As.EXTERNAL_PROPERTY) {
       return SubTypesInfo.emtpy();
     }
     String propertyName =
@@ -799,6 +811,16 @@ public class Type {
 
     return new SubTypesInfo(
         typeInfo.include(), propertyName, typeInfo.visible(), defaultImpl, subTypes);
+  }
+
+  private static void reportUnsupportedCustomTypeId(Element element) {
+    // Jackson's TypeIdResolver API depends on databind runtime types that are not available to the
+    // GWT compiler. Custom IDs need a separate cross-target resolver contract and a generated
+    // allowlist before they can be supported safely.
+    ObjectMapperProcessor.messager.printMessage(
+        Diagnostic.Kind.ERROR,
+        "JsonTypeInfo.Id.CUSTOM is not supported; use NAME, CLASS, or MINIMAL_CLASS",
+        element);
   }
 
   private static boolean isNoDefaultImpl(TypeMirror typeMirror) {
