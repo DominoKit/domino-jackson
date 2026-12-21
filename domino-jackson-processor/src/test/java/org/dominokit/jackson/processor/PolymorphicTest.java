@@ -141,6 +141,37 @@ public class PolymorphicTest {
   @JSONMapper
   interface MinimalClassIdMapper extends ObjectMapper<MinimalClassIdBase> {}
 
+  @JsonTypeInfo(
+      use = JsonTypeInfo.Id.NAME,
+      include = JsonTypeInfo.As.EXISTING_PROPERTY,
+      property = "kind")
+  @JsonSubTypes(@JsonSubTypes.Type(value = ExistingPropertyChild.class, name = "child"))
+  interface ExistingPropertyBase {}
+
+  public static class ExistingPropertyChild implements ExistingPropertyBase {
+    public String kind;
+    public String value;
+  }
+
+  @JSONMapper
+  interface ExistingPropertyMapper extends ObjectMapper<ExistingPropertyBase> {}
+
+  @JsonTypeInfo(
+      use = JsonTypeInfo.Id.NAME,
+      include = JsonTypeInfo.As.EXISTING_PROPERTY,
+      property = "kind",
+      visible = true)
+  @JsonSubTypes(@JsonSubTypes.Type(value = VisibleExistingPropertyChild.class, name = "child"))
+  interface VisibleExistingPropertyBase {}
+
+  public static class VisibleExistingPropertyChild implements VisibleExistingPropertyBase {
+    public String kind;
+    public String value;
+  }
+
+  @JSONMapper
+  interface VisibleExistingPropertyMapper extends ObjectMapper<VisibleExistingPropertyBase> {}
+
   private final VisibleTypeMapper VISIBLE_TYPE_MAPPER =
       new PolymorphicTest_VisibleTypeMapperImpl();
   private final ExplicitlyVisibleTypeMapper EXPLICITLY_VISIBLE_TYPE_MAPPER =
@@ -154,6 +185,10 @@ public class PolymorphicTest {
   private final ClassIdMapper CLASS_ID_MAPPER = new PolymorphicTest_ClassIdMapperImpl();
   private final MinimalClassIdMapper MINIMAL_CLASS_ID_MAPPER =
       new PolymorphicTest_MinimalClassIdMapperImpl();
+  private final ExistingPropertyMapper EXISTING_PROPERTY_MAPPER =
+      new PolymorphicTest_ExistingPropertyMapperImpl();
+  private final VisibleExistingPropertyMapper VISIBLE_EXISTING_PROPERTY_MAPPER =
+      new PolymorphicTest_VisibleExistingPropertyMapperImpl();
 
   @JSONMapper
   interface PolymorphicBaseMapper extends ObjectMapper<PolymorphicBaseInterface> {}
@@ -264,6 +299,35 @@ public class PolymorphicTest {
     MinimalClassIdBase result = MINIMAL_CLASS_ID_MAPPER.read(json);
     assertEquals(child.getClass(), result.getClass());
     assertEquals("external", ((org.dominokit.external.ExternalMinimalClassIdChild) result).value);
+  }
+
+  @Test
+  public void existingPropertyIsSerializedOnceAndHiddenByDefaultWhenDeserializing() {
+    ExistingPropertyChild child = new ExistingPropertyChild();
+    child.kind = "child";
+    child.value = "existing";
+
+    String json = EXISTING_PROPERTY_MAPPER.write(child);
+
+    assertEquals("{\"kind\":\"child\",\"value\":\"existing\"}", json);
+    ExistingPropertyChild result = (ExistingPropertyChild) EXISTING_PROPERTY_MAPPER.read(json);
+    assertNull(result.kind);
+    assertEquals("existing", result.value);
+  }
+
+  @Test
+  public void existingPropertyIsPassedToBeanWhenVisible() {
+    VisibleExistingPropertyChild child = new VisibleExistingPropertyChild();
+    child.kind = "child";
+    child.value = "visible";
+
+    String json = VISIBLE_EXISTING_PROPERTY_MAPPER.write(child);
+
+    assertEquals("{\"kind\":\"child\",\"value\":\"visible\"}", json);
+    VisibleExistingPropertyChild result =
+        (VisibleExistingPropertyChild) VISIBLE_EXISTING_PROPERTY_MAPPER.read(json);
+    assertEquals("child", result.kind);
+    assertEquals("visible", result.value);
   }
 
   @Test

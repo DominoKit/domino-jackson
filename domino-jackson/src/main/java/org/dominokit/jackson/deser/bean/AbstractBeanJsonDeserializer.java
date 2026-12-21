@@ -222,6 +222,7 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
 
       switch (include) {
         case PROPERTY:
+        case EXISTING_PROPERTY:
           // the type info is the first property of the object
           reader.beginObject();
           Map<String, String> bufferedProperties = null;
