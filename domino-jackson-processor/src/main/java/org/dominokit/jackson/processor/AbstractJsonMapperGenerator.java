@@ -330,14 +330,25 @@ public abstract class AbstractJsonMapperGenerator {
     final Class<?> type = getMapperType();
     CodeBlock.Builder builder =
         CodeBlock.builder()
-            .add(
-                "new $T($T.$L, $S)",
-                type,
-                As.class,
-                subTypesInfo.getInclude(),
-                subTypesInfo.getPropertyName())
             .indent()
             .indent();
+
+    if (type.equals(TypeDeserializationInfo.class)) {
+      builder.add(
+          "new $T($T.$L, $S, $L)",
+          type,
+          As.class,
+          subTypesInfo.getInclude(),
+          subTypesInfo.getPropertyName(),
+          subTypesInfo.isVisible());
+    } else {
+      builder.add(
+          "new $T($T.$L, $S)",
+          type,
+          As.class,
+          subTypesInfo.getInclude(),
+          subTypesInfo.getPropertyName());
+    }
 
     for (Map.Entry<String, TypeMirror> entry : subTypesInfo.getSubTypes().entrySet()) {
       builder.add("\n.addTypeInfo($T.class, $S)", entry.getValue(), entry.getKey());

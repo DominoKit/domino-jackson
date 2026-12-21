@@ -15,7 +15,10 @@
  */
 package org.dominokit.jackson.processor;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import java.io.File;
 import java.io.PrintWriter;
@@ -37,6 +40,40 @@ import org.dominokit.jackson.annotation.JSONMapper;
 import org.junit.Test;
 
 public class PolymorphicTest {
+  @JsonTypeInfo(
+      use = JsonTypeInfo.Id.NAME,
+      include = JsonTypeInfo.As.PROPERTY,
+      property = "kind")
+  @JsonSubTypes(@JsonSubTypes.Type(value = VisibleTypeChild.class, name = "child"))
+  interface VisibleTypeBase {}
+
+  public static class VisibleTypeChild implements VisibleTypeBase {
+    public String kind;
+  }
+
+  @JSONMapper
+  interface VisibleTypeMapper extends ObjectMapper<VisibleTypeBase> {}
+
+  @JsonTypeInfo(
+      use = JsonTypeInfo.Id.NAME,
+      include = JsonTypeInfo.As.PROPERTY,
+      property = "kind",
+      visible = true)
+  @JsonSubTypes(@JsonSubTypes.Type(value = ExplicitlyVisibleTypeChild.class, name = "child"))
+  interface ExplicitlyVisibleTypeBase {}
+
+  public static class ExplicitlyVisibleTypeChild implements ExplicitlyVisibleTypeBase {
+    public String kind;
+  }
+
+  @JSONMapper
+  interface ExplicitlyVisibleTypeMapper extends ObjectMapper<ExplicitlyVisibleTypeBase> {}
+
+  private final VisibleTypeMapper VISIBLE_TYPE_MAPPER =
+      new PolymorphicTest_VisibleTypeMapperImpl();
+  private final ExplicitlyVisibleTypeMapper EXPLICITLY_VISIBLE_TYPE_MAPPER =
+      new PolymorphicTest_ExplicitlyVisibleTypeMapperImpl();
+
   @JSONMapper
   interface PolymorphicBaseMapper extends ObjectMapper<PolymorphicBaseInterface> {}
 
@@ -55,6 +92,23 @@ public class PolymorphicTest {
 
   private PolymorphicGenericClassParamMapper POLYMORPHICMAPPER =
       new PolymorphicTest_PolymorphicGenericClassParamMapperImpl();
+
+  @Test
+  public void typeIdIsNotVisibleToBeanByDefault() {
+    VisibleTypeBase result = VISIBLE_TYPE_MAPPER.read("{\"kind\":\"child\"}");
+
+    assertEquals(VisibleTypeChild.class, result.getClass());
+    assertNull(((VisibleTypeChild) result).kind);
+  }
+
+  @Test
+  public void typeIdIsVisibleToBeanWhenConfigured() {
+    ExplicitlyVisibleTypeBase result =
+        EXPLICITLY_VISIBLE_TYPE_MAPPER.read("{\"kind\":\"child\"}");
+
+    assertEquals(ExplicitlyVisibleTypeChild.class, result.getClass());
+    assertEquals("child", ((ExplicitlyVisibleTypeChild) result).kind);
+  }
 
   @Test
   public void testSubtypes() {

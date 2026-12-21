@@ -700,6 +700,7 @@ public class Type {
                   typeInfo.property().isEmpty()
                       ? typeInfo.use().getDefaultPropertyName()
                       : typeInfo.property(),
+                  typeInfo.visible(),
                   subTypes);
         }
       }

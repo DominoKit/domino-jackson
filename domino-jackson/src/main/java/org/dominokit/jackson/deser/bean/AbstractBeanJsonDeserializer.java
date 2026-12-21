@@ -439,7 +439,10 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
         bean, bufferedProperties, requiredPropertiesLeft, ctx, ignoreUnknown, ignoredProperties);
 
     // in case there is a property that need the type info
-    if (null != typeInfo && null != typeInfo.getPropertyName() && null != type) {
+    if (null != typeInfo
+        && typeInfo.isVisible()
+        && null != typeInfo.getPropertyName()
+        && null != type) {
       BeanPropertyDeserializer deserializer =
           getPropertyDeserializer(typeInfo.getPropertyName(), ctx, true);
       if (null != deserializer) {

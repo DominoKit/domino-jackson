@@ -28,16 +28,19 @@ import javax.lang.model.type.TypeMirror;
 public class SubTypesInfo {
   private final As include;
   private final String propertyName;
+  private final boolean visible;
   private final Map<String, TypeMirror> subTypes;
 
-  public SubTypesInfo(As include, String propertyName, Map<String, TypeMirror> subTypes) {
+  public SubTypesInfo(
+      As include, String propertyName, boolean visible, Map<String, TypeMirror> subTypes) {
     this.include = include;
     this.propertyName = propertyName;
+    this.visible = visible;
     this.subTypes = subTypes;
   }
 
   public static SubTypesInfo emtpy() {
-    return new SubTypesInfo(null, null, Collections.emptyMap());
+    return new SubTypesInfo(null, null, false, Collections.emptyMap());
   }
 
   public boolean hasSubTypes() {
@@ -50,6 +53,10 @@ public class SubTypesInfo {
 
   public String getPropertyName() {
     return propertyName;
+  }
+
+  public boolean isVisible() {
+    return visible;
   }
 
   public Map<String, TypeMirror> getSubTypes() {

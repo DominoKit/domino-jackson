@@ -29,6 +29,9 @@ public class TypeDeserializationInfo<T> {
   /** Name of the property containing information about the type */
   private final String propertyName;
 
+  /** Whether the type identifier should also be passed to the bean as a regular property. */
+  private final boolean visible;
+
   private final Map<String, Class<? extends T>> typeInfoToClass;
 
   /**
@@ -38,8 +41,20 @@ public class TypeDeserializationInfo<T> {
    * @param propertyName a {@link java.lang.String} object.
    */
   public TypeDeserializationInfo(As include, String propertyName) {
+    this(include, propertyName, false);
+  }
+
+  /**
+   * Constructor for type information including whether the type id is visible to the bean.
+   *
+   * @param include inclusion mechanism
+   * @param propertyName property containing type information
+   * @param visible whether the type id is also a regular bean property
+   */
+  public TypeDeserializationInfo(As include, String propertyName, boolean visible) {
     this.include = include;
     this.propertyName = propertyName;
+    this.visible = visible;
     this.typeInfoToClass = new HashMap<String, Class<? extends T>>();
   }
 
@@ -72,6 +87,10 @@ public class TypeDeserializationInfo<T> {
    */
   public String getPropertyName() {
     return propertyName;
+  }
+
+  public boolean isVisible() {
+    return visible;
   }
 
   /**
