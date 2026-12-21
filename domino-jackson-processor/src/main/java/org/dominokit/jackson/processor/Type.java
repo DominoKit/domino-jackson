@@ -35,6 +35,7 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.type.TypeVariable;
 import javax.lang.model.type.WildcardType;
 import javax.lang.model.util.SimpleTypeVisitor8;
+import javax.tools.Diagnostic;
 import org.dominokit.jackson.annotation.JSONMapper;
 
 /** Type class. A utility class used for all type checks and type conversion. */
@@ -689,6 +690,12 @@ public class Type {
       Optional<TypeElement> subTypesElement = findAnnotated(hierarchy, JsonSubTypes.class);
       if (typeInfoElement.isPresent()) {
         JsonTypeInfo typeInfo = typeInfoElement.get().getAnnotation(JsonTypeInfo.class);
+        if (typeInfo.include() == JsonTypeInfo.As.EXTERNAL_PROPERTY) {
+          ObjectMapperProcessor.messager.printMessage(
+              Diagnostic.Kind.ERROR,
+              "JsonTypeInfo.As.EXTERNAL_PROPERTY is supported only on singular bean properties",
+              typeInfoElement.get());
+        }
         if (typeInfo.use() == JsonTypeInfo.Id.NAME
             || typeInfo.use() == JsonTypeInfo.Id.CLASS
             || typeInfo.use() == JsonTypeInfo.Id.MINIMAL_CLASS) {
@@ -715,7 +722,8 @@ public class Type {
           }
           if (defaultImpl != null && !isNullDefaultImpl(defaultImpl)) {
             TypeElement defaultElement = MoreTypes.asTypeElement(defaultImpl);
-            subTypes.putIfAbsent(getTypeId(typeInfo.use(), beanElement, defaultElement), defaultImpl);
+            subTypes.putIfAbsent(
+                getTypeId(typeInfo.use(), beanElement, defaultElement), defaultImpl);
           }
           subTypeInfo =
               new SubTypesInfo(
@@ -730,6 +738,67 @@ public class Type {
       }
     }
     return subTypeInfo;
+  }
+
+  /** Returns polymorphic metadata declared directly on a bean property. */
+  public static SubTypesInfo getExternalPropertySubTypes(
+      Element property, TypeMirror propertyType) {
+    JsonTypeInfo typeInfo = property.getAnnotation(JsonTypeInfo.class);
+    if (typeInfo == null || typeInfo.include() != JsonTypeInfo.As.EXTERNAL_PROPERTY) {
+      return SubTypesInfo.emtpy();
+    }
+    String propertyName =
+        typeInfo.property().isEmpty()
+            ? typeInfo.use().getDefaultPropertyName()
+            : typeInfo.property();
+    if (propertyType.getKind() != TypeKind.DECLARED) {
+      return new SubTypesInfo(
+          typeInfo.include(), propertyName, typeInfo.visible(), null, new LinkedHashMap<>());
+    }
+
+    TypeElement baseType = MoreTypes.asTypeElement(propertyType);
+    Optional<TypeElement> inheritedSubTypes =
+        findAnnotated(typeHierarchy(propertyType), JsonSubTypes.class);
+    Element subTypesElement =
+        property.getAnnotation(JsonSubTypes.class) != null
+            ? property
+            : inheritedSubTypes.orElse(null);
+    Map<String, TypeMirror> declaredSubTypes =
+        subTypesElement == null ? new LinkedHashMap<>() : getSubtypeTypeMirrors(subTypesElement);
+    if (subTypesElement != null) {
+      declaredSubTypes = assignableSubTypes(declaredSubTypes, propertyType);
+    }
+
+    TypeMirror defaultImpl =
+        getClassValueFromAnnotation(property, JsonTypeInfo.class, "defaultImpl")
+            .filter(defaultType -> !isNoDefaultImpl(defaultType))
+            .orElse(null);
+    Map<String, TypeMirror> subTypes = new LinkedHashMap<>();
+    for (Map.Entry<String, TypeMirror> subtypeEntry : declaredSubTypes.entrySet()) {
+      TypeMirror subtype = subtypeEntry.getValue();
+      TypeElement subtypeElement = MoreTypes.asTypeElement(subtype);
+      String typeId =
+          typeInfo.use() == JsonTypeInfo.Id.NAME
+              ? (subtypeEntry.getKey().isEmpty()
+                  ? getDefaultTypeName(subtype)
+                  : subtypeEntry.getKey())
+              : getTypeId(typeInfo.use(), baseType, subtypeElement);
+      subTypes.put(typeId, subtype);
+    }
+    boolean defaultImplAlreadyListed =
+        defaultImpl != null
+            && declaredSubTypes.values().stream()
+                .anyMatch(
+                    subtype ->
+                        typeUtils.isSameType(
+                            typeUtils.erasure(subtype), typeUtils.erasure(defaultImpl)));
+    if (defaultImpl != null && !isNullDefaultImpl(defaultImpl) && !defaultImplAlreadyListed) {
+      TypeElement defaultElement = MoreTypes.asTypeElement(defaultImpl);
+      subTypes.putIfAbsent(getTypeId(typeInfo.use(), baseType, defaultElement), defaultImpl);
+    }
+
+    return new SubTypesInfo(
+        typeInfo.include(), propertyName, typeInfo.visible(), defaultImpl, subTypes);
   }
 
   private static boolean isNoDefaultImpl(TypeMirror typeMirror) {
@@ -750,8 +819,7 @@ public class Type {
         : subtypeElement.getSimpleName().toString();
   }
 
-  private static String getTypeId(
-      JsonTypeInfo.Id id, TypeElement baseType, TypeElement subtype) {
+  private static String getTypeId(JsonTypeInfo.Id id, TypeElement baseType, TypeElement subtype) {
     if (id == JsonTypeInfo.Id.NAME) {
       return getDefaultTypeName(subtype.asType());
     }

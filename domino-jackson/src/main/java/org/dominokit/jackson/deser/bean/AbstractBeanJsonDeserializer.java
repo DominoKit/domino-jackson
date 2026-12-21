@@ -46,6 +46,8 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
 
   private final Map<Class, SubtypeDeserializer> subtypeClassToDeserializer;
 
+  private final ExternalTypeBeanPropertyDeserializer<T, ?>[] externalTypePropertyDeserializers;
+
   private final AnySetterDeserializer<T, ?> anySetterDeserializer;
 
   /** Constructor for AbstractBeanJsonDeserializer. */
@@ -58,6 +60,7 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
     this.defaultIdentityInfo = initIdentityInfo();
     this.defaultTypeInfo = initTypeInfo();
     this.subtypeClassToDeserializer = initMapSubtypeClassToDeserializer();
+    this.externalTypePropertyDeserializers = initExternalTypePropertyDeserializers();
     this.anySetterDeserializer = initAnySetterDeserializer();
   }
 
@@ -142,6 +145,11 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
    */
   protected Map<Class, SubtypeDeserializer> initMapSubtypeClassToDeserializer() {
     return Collections.emptyMap();
+  }
+
+  /** Initializes property deserializers that depend on a sibling external type ID. */
+  protected ExternalTypeBeanPropertyDeserializer<T, ?>[] initExternalTypePropertyDeserializers() {
+    return new ExternalTypeBeanPropertyDeserializer[0];
   }
 
   /**
@@ -235,7 +243,7 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
               break;
             } else {
               if (null == bufferedProperties) {
-                bufferedProperties = new HashMap<String, String>();
+                bufferedProperties = new HashMap<>();
               }
               bufferedProperties.put(name, reader.nextValue());
             }
@@ -419,7 +427,7 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
             break;
           } else {
             if (null == bufferedProperties) {
-              bufferedProperties = new HashMap<String, String>();
+              bufferedProperties = new HashMap<>();
             }
             bufferedProperties.put(name, reader.nextValue());
           }
@@ -435,7 +443,7 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
             propertyDeserializer =
                 instanceBuilder.getParametersDeserializer().get(identityInfo.getPropertyName());
             id = propertyDeserializer.getDeserializer().deserialize(identityReader, ctx);
-            bufferedPropertiesValues = new HashMap<String, Object>(1);
+            bufferedPropertiesValues = new HashMap<>(1);
             bufferedPropertiesValues.put(identityInfo.getPropertyName(), id);
           } else {
             id = propertyDeserializer.getDeserializer().deserialize(identityReader, ctx);
@@ -455,6 +463,22 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
 
     T bean = instance.getInstance();
     bufferedProperties = instance.getBufferedProperties();
+
+    Map<String, String> externalTypeIds = new HashMap<>();
+    Map<String, String> externalValues = new HashMap<>();
+    if (null != bufferedProperties) {
+      for (ExternalTypeBeanPropertyDeserializer<T, ?> property :
+          externalTypePropertyDeserializers) {
+        String bufferedTypeId = bufferedProperties.remove(property.getExternalTypePropertyName());
+        if (null != bufferedTypeId) {
+          externalTypeIds.put(property.getPropertyName(), readExternalTypeId(bufferedTypeId, ctx));
+        }
+        String bufferedValue = bufferedProperties.remove(property.getPropertyName());
+        if (null != bufferedValue) {
+          externalValues.put(property.getPropertyName(), bufferedValue);
+        }
+      }
+    }
 
     // we save the instance if we have an id
     if (null != id) {
@@ -487,6 +511,15 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
     while (JsonToken.NAME.equals(reader.peek())) {
       String propertyName = reader.nextName();
 
+      ExternalTypeBeanPropertyDeserializer<T, ?> externalTypeProperty =
+          getExternalTypeProperty(propertyName);
+      if (null != externalTypeProperty) {
+        externalTypeIds.put(
+            externalTypeProperty.getPropertyName(),
+            reader.peek() == JsonToken.NULL ? readNullTypeId(reader) : reader.nextString());
+        continue;
+      }
+
       if (!requiredPropertiesLeft.isEmpty()) {
         requiredPropertiesLeft.remove(propertyName);
       }
@@ -498,7 +531,18 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
 
       BeanPropertyDeserializer<T, ?> property =
           getPropertyDeserializer(propertyName, ctx, ignoreUnknown);
-      if (null != property) {
+      if (property instanceof ExternalTypeBeanPropertyDeserializer) {
+        ExternalTypeBeanPropertyDeserializer externalProperty =
+            (ExternalTypeBeanPropertyDeserializer) property;
+        if (externalTypeIds.containsKey(propertyName)) {
+          externalProperty.setValue(
+              bean,
+              externalProperty.deserializeExternal(reader, externalTypeIds.get(propertyName), ctx),
+              ctx);
+        } else {
+          externalValues.put(propertyName, reader.nextValue());
+        }
+      } else if (null != property) {
         property.deserialize(reader, bean, ctx);
       } else if (null != anySetterDeserializer) {
         anySetterDeserializer.deserialize(reader, bean, propertyName, ctx);
@@ -507,10 +551,46 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
       }
     }
 
+    for (ExternalTypeBeanPropertyDeserializer<T, ?> property : externalTypePropertyDeserializers) {
+      if (externalValues.containsKey(property.getPropertyName())) {
+        if (!requiredPropertiesLeft.isEmpty()) {
+          requiredPropertiesLeft.remove(property.getPropertyName());
+        }
+        ((ExternalTypeBeanPropertyDeserializer) property)
+            .setValue(
+                bean,
+                property.deserializeExternal(
+                    ctx.newJsonReader(externalValues.get(property.getPropertyName())),
+                    externalTypeIds.get(property.getPropertyName()),
+                    ctx),
+                ctx);
+      }
+    }
+
     if (!requiredPropertiesLeft.isEmpty()) {
       throw ctx.traceError("Required properties are missing : " + requiredPropertiesLeft, reader);
     }
     return bean;
+  }
+
+  private ExternalTypeBeanPropertyDeserializer<T, ?> getExternalTypeProperty(
+      String typePropertyName) {
+    for (ExternalTypeBeanPropertyDeserializer<T, ?> property : externalTypePropertyDeserializers) {
+      if (property.getExternalTypePropertyName().equals(typePropertyName)) {
+        return property;
+      }
+    }
+    return null;
+  }
+
+  private String readExternalTypeId(String json, JsonDeserializationContext ctx) {
+    JsonReader reader = ctx.newJsonReader(json);
+    return reader.peek() == JsonToken.NULL ? readNullTypeId(reader) : reader.nextString();
+  }
+
+  private String readNullTypeId(JsonReader reader) {
+    reader.nextNull();
+    return null;
   }
 
   private void flushBufferedProperties(

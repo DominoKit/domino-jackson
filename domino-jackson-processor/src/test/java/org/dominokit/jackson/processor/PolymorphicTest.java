@@ -41,10 +41,7 @@ import org.dominokit.jackson.annotation.JSONMapper;
 import org.junit.Test;
 
 public class PolymorphicTest {
-  @JsonTypeInfo(
-      use = JsonTypeInfo.Id.NAME,
-      include = JsonTypeInfo.As.PROPERTY,
-      property = "kind")
+  @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "kind")
   @JsonSubTypes(@JsonSubTypes.Type(value = VisibleTypeChild.class, name = "child"))
   interface VisibleTypeBase {}
 
@@ -70,10 +67,7 @@ public class PolymorphicTest {
   @JSONMapper
   interface ExplicitlyVisibleTypeMapper extends ObjectMapper<ExplicitlyVisibleTypeBase> {}
 
-  @JsonTypeInfo(
-      use = JsonTypeInfo.Id.NAME,
-      include = JsonTypeInfo.As.PROPERTY,
-      property = "kind")
+  @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "kind")
   @JsonSubTypes({
     @JsonSubTypes.Type(value = DefaultNamedTypeChild.class),
     @JsonSubTypes.Type(value = JsonNamedTypeChild.class)
@@ -172,8 +166,47 @@ public class PolymorphicTest {
   @JSONMapper
   interface VisibleExistingPropertyMapper extends ObjectMapper<VisibleExistingPropertyBase> {}
 
-  private final VisibleTypeMapper VISIBLE_TYPE_MAPPER =
-      new PolymorphicTest_VisibleTypeMapperImpl();
+  public interface ExternalPropertyAnimal {}
+
+  public static class ExternalPropertyDog implements ExternalPropertyAnimal {
+    public String name;
+    public boolean barks;
+  }
+
+  public static class ExternalPropertyZoo {
+    @JsonTypeInfo(
+        use = JsonTypeInfo.Id.NAME,
+        include = JsonTypeInfo.As.EXTERNAL_PROPERTY,
+        property = "animalType",
+        defaultImpl = ExternalPropertyDog.class)
+    @JsonSubTypes(@JsonSubTypes.Type(value = ExternalPropertyDog.class, name = "dog"))
+    public ExternalPropertyAnimal animal;
+
+    public String location;
+  }
+
+  @JSONMapper
+  interface ExternalPropertyZooMapper extends ObjectMapper<ExternalPropertyZoo> {}
+
+  public static class VisibleExternalPropertyDog implements ExternalPropertyAnimal {
+    public String animalType;
+    public String name;
+  }
+
+  public static class VisibleExternalPropertyZoo {
+    @JsonTypeInfo(
+        use = JsonTypeInfo.Id.NAME,
+        include = JsonTypeInfo.As.EXTERNAL_PROPERTY,
+        property = "animalType",
+        visible = true)
+    @JsonSubTypes(@JsonSubTypes.Type(value = VisibleExternalPropertyDog.class, name = "dog"))
+    public ExternalPropertyAnimal animal;
+  }
+
+  @JSONMapper
+  interface VisibleExternalPropertyZooMapper extends ObjectMapper<VisibleExternalPropertyZoo> {}
+
+  private final VisibleTypeMapper VISIBLE_TYPE_MAPPER = new PolymorphicTest_VisibleTypeMapperImpl();
   private final ExplicitlyVisibleTypeMapper EXPLICITLY_VISIBLE_TYPE_MAPPER =
       new PolymorphicTest_ExplicitlyVisibleTypeMapperImpl();
   private final DefaultSubtypeNameMapper DEFAULT_SUBTYPE_NAME_MAPPER =
@@ -189,6 +222,10 @@ public class PolymorphicTest {
       new PolymorphicTest_ExistingPropertyMapperImpl();
   private final VisibleExistingPropertyMapper VISIBLE_EXISTING_PROPERTY_MAPPER =
       new PolymorphicTest_VisibleExistingPropertyMapperImpl();
+  private final ExternalPropertyZooMapper EXTERNAL_PROPERTY_ZOO_MAPPER =
+      new PolymorphicTest_ExternalPropertyZooMapperImpl();
+  private final VisibleExternalPropertyZooMapper VISIBLE_EXTERNAL_PROPERTY_ZOO_MAPPER =
+      new PolymorphicTest_VisibleExternalPropertyZooMapperImpl();
 
   @JSONMapper
   interface PolymorphicBaseMapper extends ObjectMapper<PolymorphicBaseInterface> {}
@@ -219,8 +256,7 @@ public class PolymorphicTest {
 
   @Test
   public void typeIdIsVisibleToBeanWhenConfigured() {
-    ExplicitlyVisibleTypeBase result =
-        EXPLICITLY_VISIBLE_TYPE_MAPPER.read("{\"kind\":\"child\"}");
+    ExplicitlyVisibleTypeBase result = EXPLICITLY_VISIBLE_TYPE_MAPPER.read("{\"kind\":\"child\"}");
 
     assertEquals(ExplicitlyVisibleTypeChild.class, result.getClass());
     assertEquals("child", ((ExplicitlyVisibleTypeChild) result).kind);
@@ -328,6 +364,57 @@ public class PolymorphicTest {
         (VisibleExistingPropertyChild) VISIBLE_EXISTING_PROPERTY_MAPPER.read(json);
     assertEquals("child", result.kind);
     assertEquals("visible", result.value);
+  }
+
+  @Test
+  public void externalPropertyWritesTypeIdBesideBeanAndDeserializesEitherFieldOrder() {
+    ExternalPropertyZoo zoo = new ExternalPropertyZoo();
+    zoo.location = "Amman";
+    ExternalPropertyDog dog = new ExternalPropertyDog();
+    dog.name = "Milo";
+    dog.barks = true;
+    zoo.animal = dog;
+
+    String json = EXTERNAL_PROPERTY_ZOO_MAPPER.write(zoo);
+
+    assertEquals(
+        "{\"animal\":{\"name\":\"Milo\",\"barks\":true},\"animalType\":\"dog\",\"location\":\"Amman\"}",
+        json);
+    ExternalPropertyZoo objectFirst =
+        EXTERNAL_PROPERTY_ZOO_MAPPER.read(
+            "{\"animal\":{\"name\":\"Milo\",\"barks\":true},\"animalType\":\"dog\",\"location\":\"Amman\"}");
+    ExternalPropertyZoo typeFirst =
+        EXTERNAL_PROPERTY_ZOO_MAPPER.read(
+            "{\"animalType\":\"dog\",\"animal\":{\"name\":\"Milo\",\"barks\":true},\"location\":\"Amman\"}");
+
+    assertEquals(ExternalPropertyDog.class, objectFirst.animal.getClass());
+    assertEquals("Milo", ((ExternalPropertyDog) objectFirst.animal).name);
+    assertEquals(ExternalPropertyDog.class, typeFirst.animal.getClass());
+    assertEquals("Milo", ((ExternalPropertyDog) typeFirst.animal).name);
+  }
+
+  @Test
+  public void externalPropertyDefaultImplementationHandlesMissingAndUnknownIds() {
+    ExternalPropertyZoo missingId =
+        EXTERNAL_PROPERTY_ZOO_MAPPER.read("{\"animal\":{\"name\":\"Milo\"}}");
+    ExternalPropertyZoo unknownId =
+        EXTERNAL_PROPERTY_ZOO_MAPPER.read(
+            "{\"animalType\":\"new-dog\",\"animal\":{\"name\":\"Milo\"}}");
+
+    assertEquals(ExternalPropertyDog.class, missingId.animal.getClass());
+    assertEquals("Milo", ((ExternalPropertyDog) missingId.animal).name);
+    assertEquals(ExternalPropertyDog.class, unknownId.animal.getClass());
+    assertEquals("Milo", ((ExternalPropertyDog) unknownId.animal).name);
+  }
+
+  @Test
+  public void externalPropertyVisibleTypeIdIsPassedToSubtype() {
+    VisibleExternalPropertyZoo zoo =
+        VISIBLE_EXTERNAL_PROPERTY_ZOO_MAPPER.read(
+            "{\"animal\":{\"name\":\"Milo\"},\"animalType\":\"dog\"}");
+
+    assertEquals(VisibleExternalPropertyDog.class, zoo.animal.getClass());
+    assertEquals("dog", ((VisibleExternalPropertyDog) zoo.animal).animalType);
   }
 
   @Test

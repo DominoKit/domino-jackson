@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import com.google.auto.common.MoreElements;
 import com.google.auto.common.MoreTypes;
+import com.squareup.javapoet.ArrayTypeName;
 import com.squareup.javapoet.ClassName;
 import com.squareup.javapoet.CodeBlock;
 import com.squareup.javapoet.MethodSpec;
@@ -63,6 +64,7 @@ import org.dominokit.jackson.JsonDeserializerParameters;
 import org.dominokit.jackson.deser.bean.AbstractBeanJsonDeserializer;
 import org.dominokit.jackson.deser.bean.AbstractIdentityDeserializationInfo;
 import org.dominokit.jackson.deser.bean.BeanPropertyDeserializer;
+import org.dominokit.jackson.deser.bean.ExternalTypeBeanPropertyDeserializer;
 import org.dominokit.jackson.deser.bean.HasDeserializerAndParameters;
 import org.dominokit.jackson.deser.bean.IdentityDeserializationInfo;
 import org.dominokit.jackson.deser.bean.Instance;
@@ -218,7 +220,48 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
       methods.add(buildInitIdentityInfoMethod(beanIdentityInfo.get()));
     }
 
+    MethodSpec externalTypeProperties = buildInitExternalTypePropertyDeserializers();
+    if (externalTypeProperties != null) {
+      methods.add(externalTypeProperties);
+    }
+
     return methods;
+  }
+
+  private MethodSpec buildInitExternalTypePropertyDeserializers() {
+    List<Map.Entry<Element, TypeMirror>> externalProperties =
+        orderedFields().entrySet().stream()
+            .filter(entry -> isEligibleForSerializationDeserialization(entry.getKey()))
+            .filter(
+                entry ->
+                    Type.getExternalPropertySubTypes(entry.getKey(), entry.getValue()).getInclude()
+                        != null)
+            .collect(Collectors.toList());
+    if (externalProperties.isEmpty()) {
+      return null;
+    }
+
+    MethodSpec.Builder builder =
+        MethodSpec.methodBuilder("initExternalTypePropertyDeserializers")
+            .addModifiers(Modifier.PROTECTED)
+            .addAnnotation(Override.class)
+            .returns(ArrayTypeName.of(ExternalTypeBeanPropertyDeserializer.class))
+            .addStatement(
+                "$T[] properties = new $T[$L]",
+                ExternalTypeBeanPropertyDeserializer.class,
+                ExternalTypeBeanPropertyDeserializer.class,
+                externalProperties.size());
+
+    int index = 0;
+    for (Map.Entry<Element, TypeMirror> entry : externalProperties) {
+      builder.addStatement(
+          "properties[$L] = $L",
+          index++,
+          new DeserializerBuilder(typeUtils, beanType, entry.getKey(), entry.getValue())
+              .buildDeserializer());
+    }
+    builder.addStatement("return properties");
+    return builder.build();
   }
 
   private MethodSpec buildInitIdentityInfoMethod(BeanIdentityInfo identityInfo) {

@@ -201,6 +201,11 @@ public abstract class AbstractBeanJsonSerializer<T> extends JsonSerializer<T>
             serializeObject(writer, value, ctx, ignoredProperties, identityInfo, idWriter);
             return;
 
+          case EXTERNAL_PROPERTY:
+            // The parent property serializer writes the type id beside this bean value.
+            serializeObject(writer, value, ctx, ignoredProperties, identityInfo, idWriter);
+            return;
+
           case WRAPPER_OBJECT:
             // type info is included in a wrapper object that contains only one property. The name
             // of this property is the type

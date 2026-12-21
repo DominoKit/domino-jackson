@@ -36,8 +36,11 @@ import org.dominokit.jackson.JsonSerializerParameters;
 import org.dominokit.jackson.processor.AbstractJsonMapperGenerator;
 import org.dominokit.jackson.processor.AccessorsFilter;
 import org.dominokit.jackson.processor.ObjectMapperProcessor;
+import org.dominokit.jackson.processor.SubTypesInfo;
 import org.dominokit.jackson.processor.Type;
 import org.dominokit.jackson.ser.bean.BeanPropertySerializer;
+import org.dominokit.jackson.ser.bean.ExternalTypeBeanPropertySerializer;
+import org.dominokit.jackson.ser.bean.ExternalTypeSerializationInfo;
 import org.dominokit.jackson.stream.impl.DefaultJsonWriter;
 
 /** A class that generates a deserializer for a pojo. */
@@ -56,17 +59,31 @@ class SerializerBuilder extends AccessorsFilter {
 
   TypeSpec buildSerializer() {
     final String paramBean = "bean";
+    SubTypesInfo externalTypeInfo = Type.getExternalPropertySubTypes(field, fieldType);
+    boolean externalProperty = externalTypeInfo.getInclude() != null;
 
-    TypeSpec.Builder builder =
-        TypeSpec.anonymousClassBuilder(
-                "\"$L\"", DefaultJsonWriter.encodeString(getPropertyName(field)))
-            .superclass(
-                ParameterizedTypeName.get(
-                    ClassName.get(BeanPropertySerializer.class),
-                    TypeName.get(beanType),
-                    Type.wrapperType(fieldType)));
-
-    builder.addMethod(buildSerializerMethod());
+    TypeSpec.Builder builder;
+    if (externalProperty) {
+      validateExternalProperty(externalTypeInfo);
+      builder =
+          TypeSpec.anonymousClassBuilder(
+                  "$S, $L", getPropertyName(field), buildExternalTypeInfo(externalTypeInfo))
+              .superclass(
+                  ParameterizedTypeName.get(
+                      ClassName.get(ExternalTypeBeanPropertySerializer.class),
+                      TypeName.get(beanType),
+                      Type.wrapperType(fieldType)));
+    } else {
+      builder =
+          TypeSpec.anonymousClassBuilder(
+                  "\"$L\"", DefaultJsonWriter.encodeString(getPropertyName(field)))
+              .superclass(
+                  ParameterizedTypeName.get(
+                      ClassName.get(BeanPropertySerializer.class),
+                      TypeName.get(beanType),
+                      Type.wrapperType(fieldType)));
+      builder.addMethod(buildSerializerMethod());
+    }
 
     if (shouldAddParametersMethod()) {
       builder.addMethod(buildParametersMethod());
@@ -92,6 +109,57 @@ class SerializerBuilder extends AccessorsFilter {
     builder.addMethod(methodBuilder.build());
 
     return builder.build();
+  }
+
+  private CodeBlock buildExternalTypeInfo(SubTypesInfo typeInfo) {
+    CodeBlock.Builder builder =
+        CodeBlock.builder()
+            .add(
+                "new $T<$T>($S)",
+                ExternalTypeSerializationInfo.class,
+                Type.wrapperType(fieldType),
+                typeInfo.getPropertyName());
+    for (java.util.Map.Entry<String, TypeMirror> entry : typeInfo.getSubTypes().entrySet()) {
+      String serializerName = Type.generateSerializer(entry.getValue());
+      builder.add(
+          ".addTypeInfo($T.class, $S, new $T())",
+          TypeName.get(entry.getValue()),
+          entry.getKey(),
+          ClassName.bestGuess(serializerName));
+    }
+    return builder.build();
+  }
+
+  private void validateExternalProperty(SubTypesInfo typeInfo) {
+    com.fasterxml.jackson.annotation.JsonTypeInfo annotation =
+        field.getAnnotation(com.fasterxml.jackson.annotation.JsonTypeInfo.class);
+    if (annotation != null
+        && annotation.use() != com.fasterxml.jackson.annotation.JsonTypeInfo.Id.NAME
+        && annotation.use() != com.fasterxml.jackson.annotation.JsonTypeInfo.Id.CLASS
+        && annotation.use() != com.fasterxml.jackson.annotation.JsonTypeInfo.Id.MINIMAL_CLASS) {
+      ObjectMapperProcessor.messager.printMessage(
+          javax.tools.Diagnostic.Kind.ERROR,
+          "JsonTypeInfo.As.EXTERNAL_PROPERTY requires NAME, CLASS, or MINIMAL_CLASS type IDs",
+          field);
+    }
+    if (fieldType.getKind() != javax.lang.model.type.TypeKind.DECLARED
+        || Type.isCollection(fieldType)
+        || Type.isIterable(fieldType)
+        || Type.isMap(fieldType)
+        || Type.isArray(fieldType)
+        || Type.isBasicType(fieldType)
+        || Type.isEnum(fieldType)) {
+      ObjectMapperProcessor.messager.printMessage(
+          javax.tools.Diagnostic.Kind.ERROR,
+          "JsonTypeInfo.As.EXTERNAL_PROPERTY requires a singular bean property",
+          field);
+    }
+    if (typeInfo.getSubTypes().isEmpty() && typeInfo.getDefaultImpl() == null) {
+      ObjectMapperProcessor.messager.printMessage(
+          javax.tools.Diagnostic.Kind.ERROR,
+          "JsonTypeInfo.As.EXTERNAL_PROPERTY requires @JsonSubTypes or defaultImpl",
+          field);
+    }
   }
 
   private boolean shouldAddParametersMethod() {

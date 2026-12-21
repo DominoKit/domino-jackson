@@ -19,7 +19,12 @@ import static java.util.Objects.nonNull;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
-import com.squareup.javapoet.*;
+import com.squareup.javapoet.ClassName;
+import com.squareup.javapoet.CodeBlock;
+import com.squareup.javapoet.MethodSpec;
+import com.squareup.javapoet.ParameterizedTypeName;
+import com.squareup.javapoet.TypeName;
+import com.squareup.javapoet.TypeSpec;
 import java.beans.Introspector;
 import java.util.Optional;
 import javax.lang.model.element.Element;
@@ -31,9 +36,13 @@ import org.dominokit.jackson.JsonDeserializationContext;
 import org.dominokit.jackson.JsonDeserializer;
 import org.dominokit.jackson.JsonDeserializerParameters;
 import org.dominokit.jackson.deser.bean.BeanPropertyDeserializer;
+import org.dominokit.jackson.deser.bean.ExternalTypeBeanPropertyDeserializer;
+import org.dominokit.jackson.deser.bean.ExternalTypeDeserializationInfo;
+import org.dominokit.jackson.deser.bean.SubtypeDeserializer.BeanSubtypeDeserializer;
 import org.dominokit.jackson.processor.AbstractJsonMapperGenerator.AccessorInfo;
 import org.dominokit.jackson.processor.AccessorsFilter;
 import org.dominokit.jackson.processor.ObjectMapperProcessor;
+import org.dominokit.jackson.processor.SubTypesInfo;
 import org.dominokit.jackson.processor.Type;
 
 /** A class that generates a deserializer for a pojo. */
@@ -53,16 +62,29 @@ class DeserializerBuilder extends AccessorsFilter {
   TypeSpec buildDeserializer() {
     final String paramValue = "value";
     final String paramBean = "bean";
+    SubTypesInfo externalTypeInfo = Type.getExternalPropertySubTypes(field, fieldType);
+    boolean externalProperty = externalTypeInfo.getInclude() != null;
 
-    TypeSpec.Builder builder =
-        TypeSpec.anonymousClassBuilder("")
-            .superclass(
-                ParameterizedTypeName.get(
-                    ClassName.get(BeanPropertyDeserializer.class),
-                    TypeName.get(beanType),
-                    Type.wrapperType(fieldType)));
-
-    builder.addMethod(buildDeserializerMethod());
+    TypeSpec.Builder builder;
+    if (externalProperty) {
+      builder =
+          TypeSpec.anonymousClassBuilder(
+                  "$S, $L", getPropertyName(), buildExternalTypeInfo(externalTypeInfo))
+              .superclass(
+                  ParameterizedTypeName.get(
+                      ClassName.get(ExternalTypeBeanPropertyDeserializer.class),
+                      TypeName.get(beanType),
+                      Type.wrapperType(fieldType)));
+    } else {
+      builder =
+          TypeSpec.anonymousClassBuilder("")
+              .superclass(
+                  ParameterizedTypeName.get(
+                      ClassName.get(BeanPropertyDeserializer.class),
+                      TypeName.get(beanType),
+                      Type.wrapperType(fieldType)));
+      builder.addMethod(buildDeserializerMethod());
+    }
 
     if (nonNull(field.getAnnotation(JsonFormat.class))) {
       builder.addMethod(buildParametersMethod());
@@ -91,6 +113,55 @@ class DeserializerBuilder extends AccessorsFilter {
     builder.addMethod(methodBuilder.build());
 
     return builder.build();
+  }
+
+  private CodeBlock buildExternalTypeInfo(SubTypesInfo typeInfo) {
+    CodeBlock defaultImpl =
+        typeInfo.getDefaultImpl() == null
+            ? CodeBlock.of("null")
+            : CodeBlock.of("$T.class", TypeName.get(typeInfo.getDefaultImpl()));
+    CodeBlock.Builder builder =
+        CodeBlock.builder()
+            .add(
+                "new $T<$T>($S, $L, $L)",
+                ExternalTypeDeserializationInfo.class,
+                Type.wrapperType(fieldType),
+                typeInfo.getPropertyName(),
+                typeInfo.isVisible(),
+                defaultImpl);
+    for (java.util.Map.Entry<String, TypeMirror> entry : typeInfo.getSubTypes().entrySet()) {
+      String deserializerName = Type.generateDeserializer(entry.getValue());
+      TypeSpec subtypeDeserializer =
+          TypeSpec.anonymousClassBuilder("")
+              .superclass(ClassName.get(BeanSubtypeDeserializer.class))
+              .addMethod(
+                  MethodSpec.methodBuilder("newDeserializer")
+                      .addModifiers(Modifier.PROTECTED)
+                      .addAnnotation(Override.class)
+                      .returns(
+                          ParameterizedTypeName.get(
+                              ClassName.get(JsonDeserializer.class),
+                              ObjectMapperProcessor.DEFAULT_WILDCARD))
+                      .addStatement("return new $T()", ClassName.bestGuess(deserializerName))
+                      .build())
+              .build();
+      builder.add(
+          ".addTypeInfo($T.class, $S, $L)",
+          TypeName.get(entry.getValue()),
+          entry.getKey(),
+          subtypeDeserializer);
+    }
+    return builder.build();
+  }
+
+  private String getPropertyName() {
+    com.fasterxml.jackson.annotation.JsonProperty annotation =
+        field.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
+    return annotation == null
+            || com.fasterxml.jackson.annotation.JsonProperty.USE_DEFAULT_NAME.equals(
+                annotation.value())
+        ? field.getSimpleName().toString()
+        : annotation.value();
   }
 
   private MethodSpec buildDeserializerMethod() {
