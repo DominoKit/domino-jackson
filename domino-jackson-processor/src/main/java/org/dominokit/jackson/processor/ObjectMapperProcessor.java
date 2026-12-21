@@ -133,6 +133,11 @@ public class ObjectMapperProcessor extends AbstractMapperProcessor {
   /** {@inheritDoc} */
   @Override
   protected List<Class<?>> supportedAnnotations() {
-    return Arrays.asList(JSONReader.class, JSONWriter.class, JSONMapper.class);
+    return Arrays.asList(
+        JSONReader.class,
+        JSONWriter.class,
+        JSONMapper.class,
+        CustomSerializer.class,
+        CustomDeserializer.class);
   }
 }

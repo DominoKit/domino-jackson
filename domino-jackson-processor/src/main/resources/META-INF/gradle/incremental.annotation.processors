@@ -1,0 +1,2 @@
+org.dominokit.jackson.processor.ObjectMapperProcessor,aggregating
+org.dominokit.jackson.processor.registration.JSONRegistrationProcessor,aggregating
