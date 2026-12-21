@@ -687,12 +687,22 @@ public class Type {
       List<TypeElement> hierarchy = typeHierarchy(type);
       Optional<TypeElement> typeInfoElement = findAnnotated(hierarchy, JsonTypeInfo.class);
       Optional<TypeElement> subTypesElement = findAnnotated(hierarchy, JsonSubTypes.class);
-      if (typeInfoElement.isPresent() && subTypesElement.isPresent()) {
+      if (typeInfoElement.isPresent()) {
         JsonTypeInfo typeInfo = typeInfoElement.get().getAnnotation(JsonTypeInfo.class);
         if (typeInfo.use() == JsonTypeInfo.Id.NAME) {
-          Map<String, TypeMirror> subTypes = getSubtypeTypeMirrors(subTypesElement.get());
-          if (!subTypesElement.get().equals(beanElement)) {
+          Map<String, TypeMirror> subTypes = new LinkedHashMap<>();
+          if (subTypesElement.isPresent()) {
+            subTypes.putAll(getSubtypeTypeMirrors(subTypesElement.get()));
+          }
+          if (subTypesElement.isPresent() && !subTypesElement.get().equals(beanElement)) {
             subTypes = assignableSubTypes(subTypes, type);
+          }
+          TypeMirror defaultImpl =
+              getClassValueFromAnnotation(typeInfoElement.get(), JsonTypeInfo.class, "defaultImpl")
+                  .filter(defaultType -> !isNoDefaultImpl(defaultType))
+                  .orElse(null);
+          if (defaultImpl != null && !isNullDefaultImpl(defaultImpl)) {
+            subTypes.putIfAbsent(getDefaultTypeName(defaultImpl), defaultImpl);
           }
           subTypeInfo =
               new SubTypesInfo(
@@ -701,11 +711,30 @@ public class Type {
                       ? typeInfo.use().getDefaultPropertyName()
                       : typeInfo.property(),
                   typeInfo.visible(),
+                  defaultImpl,
                   subTypes);
         }
       }
     }
     return subTypeInfo;
+  }
+
+  private static boolean isNoDefaultImpl(TypeMirror typeMirror) {
+    String typeName = typeMirror.toString();
+    return typeName.equals(JsonTypeInfo.class.getCanonicalName())
+        || typeName.equals(JsonTypeInfo.None.class.getCanonicalName());
+  }
+
+  private static boolean isNullDefaultImpl(TypeMirror typeMirror) {
+    return typeMirror.toString().equals(Void.class.getCanonicalName());
+  }
+
+  private static String getDefaultTypeName(TypeMirror typeMirror) {
+    TypeElement subtypeElement = MoreTypes.asTypeElement(typeMirror);
+    JsonTypeName typeName = subtypeElement.getAnnotation(JsonTypeName.class);
+    return typeName != null && !typeName.value().isEmpty()
+        ? typeName.value()
+        : subtypeElement.getSimpleName().toString();
   }
 
   /**

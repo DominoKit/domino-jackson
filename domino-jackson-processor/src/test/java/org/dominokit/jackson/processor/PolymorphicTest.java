@@ -92,12 +92,40 @@ public class PolymorphicTest {
   @JSONMapper
   interface DefaultSubtypeNameMapper extends ObjectMapper<DefaultSubtypeNameBase> {}
 
+  @JsonTypeInfo(
+      use = JsonTypeInfo.Id.NAME,
+      include = JsonTypeInfo.As.PROPERTY,
+      property = "kind",
+      defaultImpl = DefaultImplementationChild.class)
+  interface DefaultImplementationBase {}
+
+  public static class DefaultImplementationChild implements DefaultImplementationBase {
+    public String value;
+  }
+
+  @JSONMapper
+  interface DefaultImplementationMapper extends ObjectMapper<DefaultImplementationBase> {}
+
+  @JsonTypeInfo(
+      use = JsonTypeInfo.Id.NAME,
+      include = JsonTypeInfo.As.PROPERTY,
+      property = "kind",
+      defaultImpl = Void.class)
+  interface NullDefaultImplementationBase {}
+
+  @JSONMapper
+  interface NullDefaultImplementationMapper extends ObjectMapper<NullDefaultImplementationBase> {}
+
   private final VisibleTypeMapper VISIBLE_TYPE_MAPPER =
       new PolymorphicTest_VisibleTypeMapperImpl();
   private final ExplicitlyVisibleTypeMapper EXPLICITLY_VISIBLE_TYPE_MAPPER =
       new PolymorphicTest_ExplicitlyVisibleTypeMapperImpl();
   private final DefaultSubtypeNameMapper DEFAULT_SUBTYPE_NAME_MAPPER =
       new PolymorphicTest_DefaultSubtypeNameMapperImpl();
+  private final DefaultImplementationMapper DEFAULT_IMPLEMENTATION_MAPPER =
+      new PolymorphicTest_DefaultImplementationMapperImpl();
+  private final NullDefaultImplementationMapper NULL_DEFAULT_IMPLEMENTATION_MAPPER =
+      new PolymorphicTest_NullDefaultImplementationMapperImpl();
 
   @JSONMapper
   interface PolymorphicBaseMapper extends ObjectMapper<PolymorphicBaseInterface> {}
@@ -144,6 +172,26 @@ public class PolymorphicTest {
 
     assertEquals(DefaultNamedTypeChild.class, classNameResult.getClass());
     assertEquals(JsonNamedTypeChild.class, jsonTypeNameResult.getClass());
+  }
+
+  @Test
+  public void defaultImplementationHandlesMissingAndUnknownTypeIds() {
+    DefaultImplementationBase missingType =
+        DEFAULT_IMPLEMENTATION_MAPPER.read("{\"value\":\"missing\"}");
+    DefaultImplementationBase unknownType =
+        DEFAULT_IMPLEMENTATION_MAPPER.read("{\"kind\":\"unknown\",\"value\":\"unknown\"}");
+
+    assertEquals(DefaultImplementationChild.class, missingType.getClass());
+    assertEquals("missing", ((DefaultImplementationChild) missingType).value);
+    assertEquals(DefaultImplementationChild.class, unknownType.getClass());
+    assertEquals("unknown", ((DefaultImplementationChild) unknownType).value);
+  }
+
+  @Test
+  public void voidDefaultImplementationMapsMissingAndUnknownTypeIdsToNull() {
+    assertNull(NULL_DEFAULT_IMPLEMENTATION_MAPPER.read("{\"value\":\"missing\"}"));
+    assertNull(
+        NULL_DEFAULT_IMPLEMENTATION_MAPPER.read("{\"kind\":\"unknown\",\"value\":\"unknown\"}"));
   }
 
   @Test

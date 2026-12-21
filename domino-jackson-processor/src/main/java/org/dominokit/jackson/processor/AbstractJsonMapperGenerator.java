@@ -98,7 +98,9 @@ public abstract class AbstractJsonMapperGenerator {
 
     Optional<MethodSpec> initMethod = initMethod();
     initMethod.ifPresent(builder::addMethod);
-    if (subTypesInfo.hasSubTypes()) {
+    if (subTypesInfo.hasSubTypes()
+        || (getMapperType().equals(TypeDeserializationInfo.class)
+            && subTypesInfo.getDefaultImpl() != null)) {
       builder.addMethod(buildInitTypeInfoMethod());
       builder.addMethod(initSubtypesMethod());
     }
@@ -334,13 +336,18 @@ public abstract class AbstractJsonMapperGenerator {
             .indent();
 
     if (type.equals(TypeDeserializationInfo.class)) {
+      CodeBlock defaultImpl =
+          subTypesInfo.getDefaultImpl() == null
+              ? CodeBlock.of("null")
+              : CodeBlock.of("$T.class", TypeName.get(subTypesInfo.getDefaultImpl()));
       builder.add(
-          "new $T($T.$L, $S, $L)",
+          "new $T($T.$L, $S, $L, $L)",
           type,
           As.class,
           subTypesInfo.getInclude(),
           subTypesInfo.getPropertyName(),
-          subTypesInfo.isVisible());
+          subTypesInfo.isVisible(),
+          defaultImpl);
     } else {
       builder.add(
           "new $T($T.$L, $S)",

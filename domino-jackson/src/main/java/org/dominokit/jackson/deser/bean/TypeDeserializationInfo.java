@@ -32,6 +32,8 @@ public class TypeDeserializationInfo<T> {
   /** Whether the type identifier should also be passed to the bean as a regular property. */
   private final boolean visible;
 
+  private final Class<? extends T> defaultImpl;
+
   private final Map<String, Class<? extends T>> typeInfoToClass;
 
   /**
@@ -52,9 +54,23 @@ public class TypeDeserializationInfo<T> {
    * @param visible whether the type id is also a regular bean property
    */
   public TypeDeserializationInfo(As include, String propertyName, boolean visible) {
+    this(include, propertyName, visible, null);
+  }
+
+  /**
+   * Constructor for type information with a fallback implementation.
+   *
+   * @param include inclusion mechanism
+   * @param propertyName property containing type information
+   * @param visible whether the type id is also a regular bean property
+   * @param defaultImpl fallback class for missing or unknown type ids
+   */
+  public TypeDeserializationInfo(
+      As include, String propertyName, boolean visible, Class<? extends T> defaultImpl) {
     this.include = include;
     this.propertyName = propertyName;
     this.visible = visible;
+    this.defaultImpl = defaultImpl;
     this.typeInfoToClass = new HashMap<String, Class<? extends T>>();
   }
 
@@ -91,6 +107,10 @@ public class TypeDeserializationInfo<T> {
 
   public boolean isVisible() {
     return visible;
+  }
+
+  public Class<? extends T> getDefaultImpl() {
+    return defaultImpl;
   }
 
   /**

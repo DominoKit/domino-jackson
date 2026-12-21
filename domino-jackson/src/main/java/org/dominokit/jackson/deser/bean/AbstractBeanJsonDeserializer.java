@@ -240,22 +240,42 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
             }
           }
           if (null == typeInfoProperty) {
-            throw ctx.traceError(
-                "Cannot find the property "
-                    + typeInfo.getPropertyName()
-                    + " containing the type information",
-                reader);
+            Class defaultImpl = typeInfo.getDefaultImpl();
+            if (null == defaultImpl) {
+              throw ctx.traceError(
+                  "Cannot find the property "
+                      + typeInfo.getPropertyName()
+                      + " containing the type information",
+                  reader);
+            }
+            result =
+                Void.class.equals(defaultImpl)
+                    ? null
+                    : getDeserializer(reader, ctx, defaultImpl)
+                        .deserializeInline(
+                            reader, ctx, params, identityInfo, typeInfo, null, bufferedProperties);
+            reader.endObject();
+            break;
           }
-          result =
-              getDeserializer(reader, ctx, typeInfo, typeInfoProperty)
-                  .deserializeInline(
-                      reader,
-                      ctx,
-                      params,
-                      identityInfo,
-                      typeInfo,
-                      typeInfoProperty,
-                      bufferedProperties);
+          Class typeClass = getTypeClass(reader, ctx, typeInfo, typeInfoProperty);
+          if (Void.class.equals(typeClass)) {
+            while (JsonToken.NAME.equals(reader.peek())) {
+              reader.nextName();
+              reader.skipValue();
+            }
+            result = null;
+          } else {
+            result =
+                getDeserializer(reader, ctx, typeClass)
+                    .deserializeInline(
+                        reader,
+                        ctx,
+                        params,
+                        identityInfo,
+                        typeInfo,
+                        typeInfoProperty,
+                        bufferedProperties);
+          }
           reader.endObject();
           break;
 
@@ -265,9 +285,16 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
           // info and the value the object
           reader.beginObject();
           String typeInfoWrapObj = reader.nextName();
-          result =
-              getDeserializer(reader, ctx, typeInfo, typeInfoWrapObj)
-                  .deserializeWrapped(reader, ctx, params, identityInfo, typeInfo, typeInfoWrapObj);
+          Class wrappedObjectType = getTypeClass(reader, ctx, typeInfo, typeInfoWrapObj);
+          if (Void.class.equals(wrappedObjectType)) {
+            reader.skipValue();
+            result = null;
+          } else {
+            result =
+                getDeserializer(reader, ctx, wrappedObjectType)
+                    .deserializeWrapped(
+                        reader, ctx, params, identityInfo, typeInfo, typeInfoWrapObj);
+          }
           reader.endObject();
           break;
 
@@ -277,10 +304,16 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
           // info and the second one the object
           reader.beginArray();
           String typeInfoWrapArray = reader.nextString();
-          result =
-              getDeserializer(reader, ctx, typeInfo, typeInfoWrapArray)
-                  .deserializeWrapped(
-                      reader, ctx, params, identityInfo, typeInfo, typeInfoWrapArray);
+          Class wrappedArrayType = getTypeClass(reader, ctx, typeInfo, typeInfoWrapArray);
+          if (Void.class.equals(wrappedArrayType)) {
+            reader.skipValue();
+            result = null;
+          } else {
+            result =
+                getDeserializer(reader, ctx, wrappedArrayType)
+                    .deserializeWrapped(
+                        reader, ctx, params, identityInfo, typeInfo, typeInfoWrapArray);
+          }
           reader.endArray();
           break;
 
@@ -525,17 +558,20 @@ public abstract class AbstractBeanJsonDeserializer<T> extends JsonDeserializer<T
     return property;
   }
 
-  private InternalDeserializer<T, ? extends JsonDeserializer<T>> getDeserializer(
+  private Class getTypeClass(
       JsonReader reader,
       JsonDeserializationContext ctx,
       TypeDeserializationInfo typeInfo,
       String typeInformation) {
     Class typeClass = typeInfo.getTypeClass(typeInformation);
     if (null == typeClass) {
-      throw ctx.traceError("Could not find the type associated to " + typeInformation, reader);
+      typeClass = typeInfo.getDefaultImpl();
+      if (null == typeClass) {
+        throw ctx.traceError("Could not find the type associated to " + typeInformation, reader);
+      }
     }
 
-    return getDeserializer(reader, ctx, typeClass);
+    return typeClass;
   }
 
   private InternalDeserializer<T, ? extends JsonDeserializer<T>> getDeserializer(

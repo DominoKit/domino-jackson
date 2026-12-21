@@ -29,18 +29,24 @@ public class SubTypesInfo {
   private final As include;
   private final String propertyName;
   private final boolean visible;
+  private final TypeMirror defaultImpl;
   private final Map<String, TypeMirror> subTypes;
 
   public SubTypesInfo(
-      As include, String propertyName, boolean visible, Map<String, TypeMirror> subTypes) {
+      As include,
+      String propertyName,
+      boolean visible,
+      TypeMirror defaultImpl,
+      Map<String, TypeMirror> subTypes) {
     this.include = include;
     this.propertyName = propertyName;
     this.visible = visible;
+    this.defaultImpl = defaultImpl;
     this.subTypes = subTypes;
   }
 
   public static SubTypesInfo emtpy() {
-    return new SubTypesInfo(null, null, false, Collections.emptyMap());
+    return new SubTypesInfo(null, null, false, null, Collections.emptyMap());
   }
 
   public boolean hasSubTypes() {
@@ -57,6 +63,10 @@ public class SubTypesInfo {
 
   public boolean isVisible() {
     return visible;
+  }
+
+  public TypeMirror getDefaultImpl() {
+    return defaultImpl;
   }
 
   public Map<String, TypeMirror> getSubTypes() {
