@@ -70,6 +70,17 @@ public class TeaVMConversionsTest {
     assertEquals(Double.valueOf(-0.0), Double.valueOf(context.parseDouble("-1e-2147483648")));
     assertEquals(Float.valueOf(-0.0f), Float.valueOf(context.parseFloat("-1e-2147483648")));
     assertEquals(Float.valueOf(0.0f), Float.valueOf(context.parseFloat("1e-2147483647")));
+    assertEquals(Double.valueOf(0.0), Double.valueOf(context.parseDouble("1e-4294967296")));
+    assertEquals(Double.valueOf(-0.0), Double.valueOf(context.parseDouble("-1e-4294967296")));
+    assertEquals(Float.valueOf(0.0f), Float.valueOf(context.parseFloat("1e-4294967296")));
+    assertEquals(Float.valueOf(-0.0f), Float.valueOf(context.parseFloat("-1e-4294967296")));
+    assertEquals(
+        Double.valueOf(Double.POSITIVE_INFINITY),
+        Double.valueOf(context.parseDouble("1e4294967296")));
+    assertEquals(
+        Float.valueOf(Float.NEGATIVE_INFINITY), Float.valueOf(context.parseFloat("-1e4294967296")));
+    assertEquals(Double.valueOf(0.0), Double.valueOf(context.parseDouble("0e4294967296")));
+    assertEquals(Float.valueOf(-0.0f), Float.valueOf(context.parseFloat(" -0.000E+4294967296f ")));
   }
 
   @Test

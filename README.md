@@ -331,6 +331,16 @@ mvn -pl domino-jackson-teavm -am -Dtest=GeneratedMapperTest -Dsurefire.failIfNoS
 
 The `teavm-browser-tests` profile activates automatically on JDK 17+. It uses TeaVM 0.16.0 and the `browser-chrome` runner for both JavaScript and Wasm GC. On Linux, make sure `google-chrome-stable` is on `PATH`. The runner starts headless Chrome and serves the compiled tests over local HTTP, so allow local HTTP and WebSocket connections. Test output is under `domino-jackson-teavm/target/teavm-tests`.
 
+The module runs all 967 current runtime test cases on both browser targets: 482 server tests, 482 GWT tests, two provider tests, and one date-key parser test. It also runs TeaVM adapter tests. The existing annotation-processor tests stay on the JVM because they use the host Java compiler APIs. The TeaVM bridge generates wrappers around the existing runtime tests; it does not change their test source files.
+
+See the [runnable TeaVM browser sample](examples/teavm-sample/README.md) for JavaScript and Wasm GC builds and a page that displays a generated mapper round trip.
+
+To run just the complete runtime suite and TeaVM adapter tests:
+
+```sh
+mvn -pl domino-jackson-teavm -am '-Dtest=Runtime*Test,TeaVMConversionsTest,GeneratedMapperTest,JvmDateDispatchTest' -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false test -B
+```
+
 Run the full reactor verification from the repository root on either JDK.
 
 ```sh

@@ -45,6 +45,13 @@ public final class TeaVMJacksonContext implements JacksonContext {
       return Double.longBitsToDouble(hexBits(text, 52, Double.MIN_EXPONENT));
     }
     double value = Double.parseDouble(text);
+    int decimalExponentSign = extremeDecimalExponentSign(text, 400);
+    if (decimalExponentSign < 0) {
+      return Math.copySign(0.0, value);
+    }
+    if (decimalExponentSign > 0 && !hasZeroSignificand(text)) {
+      return Math.copySign(Double.POSITIVE_INFINITY, value);
+    }
     // TeaVM can round subnormals to zero. Preserve the sign of an actual zero.
     if (Math.abs(value) < Double.MIN_NORMAL
         && (text.length() > 308 || text.indexOf('E') >= 0 || text.indexOf('e') >= 0)) {
@@ -60,11 +67,65 @@ public final class TeaVMJacksonContext implements JacksonContext {
       return Float.intBitsToFloat((int) hexBits(text, 23, Float.MIN_EXPONENT));
     }
     float value = Float.parseFloat(text);
+    int decimalExponentSign = extremeDecimalExponentSign(text, 100);
+    if (decimalExponentSign < 0) {
+      return Math.copySign(0.0f, value);
+    }
+    if (decimalExponentSign > 0 && !hasZeroSignificand(text)) {
+      return Math.copySign(Float.POSITIVE_INFINITY, value);
+    }
     if (Math.abs(value) <= Float.MIN_NORMAL) {
       int bits = (int) subnormalBits(text, Float.MIN_VALUE);
       return Math.copySign(Float.intBitsToFloat(bits), value);
     }
     return value;
+  }
+
+  // TeaVM 0.16 accumulates decimal exponents in a 32-bit integer. An exponent
+  // whose magnitude is larger than the whole input plus the target's decimal
+  // range cannot be compensated by the significand, even if it wraps there.
+  // The platform parser runs first to retain its input-validation behavior.
+  private static int extremeDecimalExponentSign(String text, int decimalRange) {
+    int exponentAt = Math.max(text.indexOf('e'), text.indexOf('E'));
+    if (exponentAt < 0) {
+      return 0;
+    }
+    String literal = text.trim();
+    exponentAt = Math.max(literal.indexOf('e'), literal.indexOf('E'));
+    int index = exponentAt + 1;
+    boolean negative = index < literal.length() && literal.charAt(index) == '-';
+    if (index < literal.length()
+        && (literal.charAt(index) == '-' || literal.charAt(index) == '+')) {
+      index++;
+    }
+    long limit = (long) literal.length() + decimalRange;
+    long magnitude = 0;
+    for (; index < literal.length(); index++) {
+      char digit = literal.charAt(index);
+      if (digit < '0' || digit > '9') {
+        break;
+      }
+      magnitude = Math.min(limit, magnitude * 10 + digit - '0');
+    }
+    if (magnitude < limit) {
+      return 0;
+    }
+    return negative ? -1 : 1;
+  }
+
+  private static boolean hasZeroSignificand(String text) {
+    String literal = text.trim();
+    int exponentAt = Math.max(literal.indexOf('e'), literal.indexOf('E'));
+    if (exponentAt < 0) {
+      return false;
+    }
+    for (int index = 0; index < exponentAt; index++) {
+      char value = literal.charAt(index);
+      if (value >= '1' && value <= '9') {
+        return false;
+      }
+    }
+    return true;
   }
 
   // TeaVM 0.16's Float and Double parsers accept decimal input only. A Java

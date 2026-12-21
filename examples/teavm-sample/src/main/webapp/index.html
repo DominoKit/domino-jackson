@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Domino Jackson with TeaVM</title>
+    <style>
+      body { font: 16px system-ui, sans-serif; margin: 2rem; max-width: 48rem; }
+      pre { background: #f3f5f7; border-radius: .5rem; padding: 1rem; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Domino Jackson + TeaVM</h1>
+    <p>A generated mapper serializes a Java object, then reads it back.</p>
+    <pre id="output">Running sample…</pre>
+    <script>
+      function loadScript(source) {
+        return new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = source;
+          script.onload = resolve;
+          script.onerror = () => reject(new Error(`Could not load ${source}`));
+          document.head.appendChild(script);
+        });
+      }
+
+      async function startSample() {
+        try {
+          const target = new URLSearchParams(window.location.search).get("target");
+          if (target === "wasm") {
+            await loadScript("sample.wasm-runtime.js");
+            const app = await TeaVM.wasmGC.load("sample.wasm");
+            app.exports.main([]);
+          } else {
+            await loadScript("sample.js");
+            main();
+          }
+        } catch (error) {
+          document.getElementById("output").textContent = String(error);
+        }
+      }
+      startSample();
+    </script>
+  </body>
+</html>
