@@ -86,6 +86,16 @@ public interface JsonSerializationContext extends JsonMappingContext {
   boolean isWriteSingleElemArraysUnwrapped();
 
   /**
+   * Returns the filter provider for this serialization operation, or {@code null} when none is
+   * configured. The default preserves compatibility with custom context implementations.
+   *
+   * @return the configured provider or {@code null}
+   */
+  default JsonFilterProvider getFilterProvider() {
+    return null;
+  }
+
+  /**
    * newJsonWriter.
    *
    * @return a {@link org.dominokit.jackson.stream.JsonWriter} object.

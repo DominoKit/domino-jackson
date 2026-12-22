@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.Set;
 import org.dominokit.jackson.DefaultJsonDeserializationContext;
+import org.dominokit.jackson.DefaultJsonSerializationContext;
 import org.dominokit.jackson.JacksonContextProvider;
 import org.dominokit.jackson.JsonDeserializationContext;
 import org.dominokit.jackson.deser.bean.AbstractBeanJsonDeserializer;
@@ -101,6 +102,27 @@ public class GeneratedMapperTest {
             JsonDeserializationException.class,
             () -> deserializer.deserialize(ctx.newJsonReader("{}"), ctx));
     assertTrue(missing.getMessage().contains("name"));
+  }
+
+  @Test
+  public void appliesJsonFilterThroughGeneratedMapper() {
+    TeaVMJackson.install();
+    FilteredSample sample = new FilteredSample();
+    sample.name = "Ada";
+    sample.secret = "private";
+
+    String json =
+        FilteredSample_MapperImpl.INSTANCE.write(
+            sample,
+            DefaultJsonSerializationContext.builder()
+                .filterProvider(
+                    id ->
+                        "teavm-view".equals(id)
+                            ? (bean, propertyName, context) -> "name".equals(propertyName)
+                            : null)
+                .build());
+
+    assertEquals("{\"name\":\"Ada\"}", json);
   }
 
   private static final class RequiredNameDeserializer

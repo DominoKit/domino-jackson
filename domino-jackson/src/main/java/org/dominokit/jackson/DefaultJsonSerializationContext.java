@@ -67,6 +67,8 @@ public class DefaultJsonSerializationContext implements JsonSerializationContext
 
     protected boolean wrapExceptions = true;
 
+    protected JsonFilterProvider filterProvider;
+
     /**
      * @deprecated Use {@link DefaultJsonSerializationContext#builder()} instead. This constructor
      *     will be made protected in v1.0.
@@ -268,6 +270,12 @@ public class DefaultJsonSerializationContext implements JsonSerializationContext
       return this;
     }
 
+    /** Sets the provider used to resolve filters declared by {@code @JsonFilter}. */
+    public Builder filterProvider(JsonFilterProvider filterProvider) {
+      this.filterProvider = filterProvider;
+      return this;
+    }
+
     public final JsonSerializationContext build() {
       return new DefaultJsonSerializationContext(
           useEqualityForObjectId,
@@ -281,7 +289,8 @@ public class DefaultJsonSerializationContext implements JsonSerializationContext
           writeEmptyJsonArrays,
           orderMapEntriesByKeys,
           writeSingleElemArraysUnwrapped,
-          wrapExceptions);
+          wrapExceptions,
+          filterProvider);
     }
   }
 
@@ -332,6 +341,8 @@ public class DefaultJsonSerializationContext implements JsonSerializationContext
 
   private final boolean wrapExceptions;
 
+  private final JsonFilterProvider filterProvider;
+
   private DefaultJsonSerializationContext(
       boolean useEqualityForObjectId,
       boolean serializeNulls,
@@ -344,7 +355,8 @@ public class DefaultJsonSerializationContext implements JsonSerializationContext
       boolean writeEmptyJsonArrays,
       boolean orderMapEntriesByKeys,
       boolean writeSingleElemArraysUnwrapped,
-      boolean wrapExceptions) {
+      boolean wrapExceptions,
+      JsonFilterProvider filterProvider) {
     this.useEqualityForObjectId = useEqualityForObjectId;
     this.serializeNulls = serializeNulls;
     this.writeDatesAsTimestamps = writeDatesAsTimestamps;
@@ -357,6 +369,7 @@ public class DefaultJsonSerializationContext implements JsonSerializationContext
     this.orderMapEntriesByKeys = orderMapEntriesByKeys;
     this.writeSingleElemArraysUnwrapped = writeSingleElemArraysUnwrapped;
     this.wrapExceptions = wrapExceptions;
+    this.filterProvider = filterProvider;
   }
 
   /** {@inheritDoc} */
@@ -471,6 +484,11 @@ public class DefaultJsonSerializationContext implements JsonSerializationContext
   @Override
   public boolean isWriteSingleElemArraysUnwrapped() {
     return writeSingleElemArraysUnwrapped;
+  }
+
+  @Override
+  public JsonFilterProvider getFilterProvider() {
+    return filterProvider;
   }
 
   /**

@@ -20,6 +20,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
+import org.dominokit.jackson.JsonPropertyFilter;
 import org.dominokit.jackson.JsonSerializationContext;
 import org.dominokit.jackson.JsonSerializer;
 import org.dominokit.jackson.JsonSerializerParameters;
@@ -39,6 +40,8 @@ public abstract class AbstractBeanJsonSerializer<T> extends JsonSerializer<T>
 
   private final AnyGetterPropertySerializer<T> anyGetterPropertySerializer;
 
+  private final String filterId;
+
   /** Constructor for AbstractBeanJsonSerializer. */
   protected AbstractBeanJsonSerializer() {
     this.serializers = initSerializers();
@@ -46,6 +49,7 @@ public abstract class AbstractBeanJsonSerializer<T> extends JsonSerializer<T>
     this.defaultTypeInfo = initTypeInfo();
     this.subtypeClassToSerializer = initMapSubtypeClassToSerializer();
     this.anyGetterPropertySerializer = initAnyGetterPropertySerializer();
+    this.filterId = initFilterId();
   }
 
   /**
@@ -97,6 +101,11 @@ public abstract class AbstractBeanJsonSerializer<T> extends JsonSerializer<T>
    * @return a {@link org.dominokit.jackson.ser.bean.AnyGetterPropertySerializer} object.
    */
   protected AnyGetterPropertySerializer<T> initAnyGetterPropertySerializer() {
+    return null;
+  }
+
+  /** Returns the {@code @JsonFilter} identifier for this generated bean serializer, if any. */
+  protected String initFilterId() {
     return null;
   }
 
@@ -301,11 +310,24 @@ public abstract class AbstractBeanJsonSerializer<T> extends JsonSerializer<T>
       JsonSerializationContext ctx,
       Set<String> ignoredProperties,
       IdentitySerializationInfo identityInfo) {
+    JsonPropertyFilter propertyFilter = null;
+    if (null != filterId) {
+      if (null != ctx.getFilterProvider()) {
+        propertyFilter = ctx.getFilterProvider().findFilter(filterId);
+      }
+      if (null == propertyFilter) {
+        throw ctx.traceError(value, "No JsonPropertyFilter configured for id '" + filterId + "'");
+      }
+    }
+
     for (BeanPropertySerializer<T, ?> propertySerializer : serializers) {
       if ((null == identityInfo
               || !identityInfo.isProperty()
               || !identityInfo.getPropertyName().equals(propertySerializer.getPropertyName()))
-          && !ignoredProperties.contains(propertySerializer.getPropertyName())) {
+          && !ignoredProperties.contains(propertySerializer.getPropertyName())
+          && (null == propertyFilter
+              || propertyFilter.includeProperty(
+                  value, propertySerializer.getPropertyName(), ctx))) {
         propertySerializer.serializePropertyName(writer, value, ctx);
         propertySerializer.serialize(writer, value, ctx);
       }

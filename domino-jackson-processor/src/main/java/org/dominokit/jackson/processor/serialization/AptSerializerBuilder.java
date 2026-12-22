@@ -19,6 +19,7 @@ import static org.dominokit.jackson.processor.AbstractMapperProcessor.messager;
 import static org.dominokit.jackson.processor.AbstractMapperProcessor.typeUtils;
 import static org.dominokit.jackson.processor.ObjectMapperProcessor.DEFAULT_WILDCARD;
 
+import com.fasterxml.jackson.annotation.JsonFilter;
 import com.fasterxml.jackson.annotation.ObjectIdGenerator;
 import com.google.auto.common.MoreElements;
 import com.google.auto.common.MoreTypes;
@@ -79,6 +80,18 @@ public class AptSerializerBuilder extends AbstractJsonMapperGenerator {
   @Override
   protected Set<MethodSpec> moreMethods() {
     Set<MethodSpec> methods = new HashSet<>();
+
+    JsonFilter jsonFilter =
+        Type.findClassAnnotation(typeUtils.asElement(beanType), JsonFilter.class);
+    if (null != jsonFilter) {
+      methods.add(
+          MethodSpec.methodBuilder("initFilterId")
+              .addModifiers(Modifier.PROTECTED)
+              .addAnnotation(Override.class)
+              .returns(String.class)
+              .addStatement("return $S", jsonFilter.value())
+              .build());
+    }
 
     Optional<BeanIdentityInfo> beanIdentityInfo = Type.processIdentity(beanType);
     if (beanIdentityInfo.isPresent()) {

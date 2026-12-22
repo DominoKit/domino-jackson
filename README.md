@@ -182,6 +182,40 @@ Domino-jackson supports the following Jackson annotations (with noted limitation
 - `@JsonIdentityInfo` (limited: `@JsonIdentityReference` is not supported)
 - `@JsonTypeInfo` (partial support; see Polymorphism)
 - `@JsonSubTypes`
+- `@JsonFilter` for runtime property selection using Domino's filter provider API (serialization only; see below).
+
+### Runtime property filters
+
+Annotate a mapper target type with Jackson's standard `@JsonFilter` and register the matching
+Domino filter on the serialization context. Filters receive the final JSON property name, so
+renamed properties can be selected by their serialized name.
+
+```java
+@JSONMapper
+@JsonFilter("public-view")
+public class Account {
+  public String name;
+  public String accessToken;
+}
+
+JsonSerializationContext context = DefaultJsonSerializationContext.builder()
+    .filterProvider(id -> "public-view".equals(id)
+        ? (bean, propertyName, ctx) -> !"accessToken".equals(propertyName)
+        : null)
+    .build();
+
+String json = Account_MapperImpl.INSTANCE.write(account, context);
+// {"name":"Ada"}
+```
+
+If a bean declares `@JsonFilter` and its ID does not resolve to a `JsonPropertyFilter`, serialization
+fails with `JsonSerializationException`. The provider belongs to the serialization context, so
+different operations can use different filters without mutating generated serializers.
+
+This Domino adapter supports deciding whether a bean property is included. It does not expose
+Jackson Databind's `PropertyFilter` writing or schema callbacks, does not filter `@JsonAnyGetter`
+entries, and does not suppress object identity metadata written separately from bean properties.
+Filtering is not applied during deserialization.
 
 ## Supported data types
 
@@ -354,6 +388,10 @@ Domino-jackson supports polymorphic hierarchies using `@JsonTypeInfo` and `@Json
 
 ## Runtime contexts
 
+Use `DefaultJsonSerializationContext.builder()` to set serialization options and an optional
+`JsonFilterProvider`. A provider returns a `JsonPropertyFilter` for a filter ID or `null` when the
+ID is not registered.
+
 `JacksonContextProvider` returns the installed context or lazily creates the default context for JVM and GWT/J2CL builds.
 
 - On the JVM, the default context is `ServerJacksonContext`.
@@ -391,7 +429,7 @@ mvn -pl domino-jackson-teavm -am -Dtest=GeneratedMapperTest -Dsurefire.failIfNoS
 
 The `teavm-browser-tests` profile activates automatically on JDK 17+. It uses TeaVM 0.16.0 and the `browser-chrome` runner for both JavaScript and Wasm GC. On Linux, make sure `google-chrome-stable` is on `PATH`. The runner starts headless Chrome and serves the compiled tests over local HTTP, so allow local HTTP and WebSocket connections. Test output is under `domino-jackson-teavm/target/teavm-tests`.
 
-The module runs all 967 current runtime test cases on both browser targets: 482 server tests, 482 GWT tests, two provider tests, and one date-key parser test. It also runs TeaVM adapter tests. The existing annotation-processor tests stay on the JVM because they use the host Java compiler APIs. The TeaVM bridge generates wrappers around the existing runtime tests; it does not change their test source files.
+The module runs all 969 current runtime test cases on both browser targets: 482 server tests, 484 GWT tests, two provider tests, and one date-key parser test. It also runs TeaVM adapter tests. The existing annotation-processor tests stay on the JVM because they use the host Java compiler APIs. The TeaVM bridge generates wrappers around the existing runtime tests; it does not change their test source files.
 
 See the [runnable TeaVM browser sample](examples/teavm-sample/README.md) for JavaScript and Wasm GC builds and a page that displays a generated mapper round trip.
 
