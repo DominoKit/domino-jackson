@@ -314,6 +314,11 @@ public class AptSerializerBuilder extends AbstractJsonMapperGenerator {
     }
     int[] index = new int[] {0};
     final Map<Element, TypeMirror> fields = orderedFields();
+    final int serializerCount =
+        (int)
+            fields.entrySet().stream()
+                .filter(entry -> isEligibleForSerialization(entry.getKey()))
+                .count();
 
     MethodSpec.Builder builder =
         MethodSpec.methodBuilder("initSerializers")
@@ -324,10 +329,10 @@ public class AptSerializerBuilder extends AbstractJsonMapperGenerator {
                 "$T result = new $T[$L]",
                 ArrayTypeName.of(BeanPropertySerializer.class),
                 BeanPropertySerializer.class,
-                fields.size());
+                serializerCount);
 
     fields.entrySet().stream()
-        .filter(entry -> isEligibleForSerializationDeserialization(entry.getKey()))
+        .filter(entry -> isEligibleForSerialization(entry.getKey()))
         .forEach(
             entry ->
                 builder.addStatement(

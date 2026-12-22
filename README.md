@@ -174,7 +174,7 @@ Domino-jackson supports the following Jackson annotations (with noted limitation
 
 - `@JsonIgnoreProperties(ignoreUnknown = true)`
 - `@JsonIgnore`
-- `@JsonProperty`
+- `@JsonProperty` (including `access` on fields: `READ_ONLY` serializes only, `WRITE_ONLY` deserializes only, and `READ_WRITE` allows both; `AUTO` keeps the default behavior)
 - `@JsonFormat`
 - `@JsonInclude`
 - `@JsonDeserialize(builder = SomeBuilder.class)`
@@ -183,6 +183,12 @@ Domino-jackson supports the following Jackson annotations (with noted limitation
 - `@JsonTypeInfo` (partial support; see Polymorphism)
 - `@JsonSubTypes`
 - `@JsonFilter` for runtime property selection using Domino's filter provider API (serialization only; see below).
+
+`@JsonProperty(access = ...)` is applied by generated serializers and deserializers for field-backed
+properties. `@JsonIgnore` continues to take precedence. Creator parameters, builder properties, and
+method-only `@JsonProperty(access = ...)` declarations use separate processor paths and are not
+covered by this support. `READ_WRITE` uses Domino's existing generated field/getter/setter access;
+it does not add runtime reflection to reach otherwise inaccessible members.
 
 ### Runtime property filters
 
