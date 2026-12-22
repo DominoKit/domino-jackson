@@ -58,8 +58,7 @@ public class SubTypesFromSupertypeTest {
 
   @Test
   public void deserializeRejectsSiblingSubtypeNotAssignableToDeclaredType() {
-    String json =
-        "{\"queryParam\":{\"type\":\"ColumnQueryParam\",\"column\":\"name\"}}";
+    String json = "{\"queryParam\":{\"type\":\"ColumnQueryParam\",\"column\":\"name\"}}";
     try {
       CountRequest_MapperImpl.INSTANCE.read(json);
       fail("Expected the sibling subtype to be rejected");

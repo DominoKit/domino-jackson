@@ -172,7 +172,7 @@ class DeserializerBuilder extends AccessorsFilter {
             ParameterizedTypeName.get(
                 ClassName.get(JsonDeserializer.class), ObjectMapperProcessor.DEFAULT_WILDCARD))
         .addStatement(
-            "return $L", new FieldDeserializersChainBuilder(beanType).getInstance(fieldType))
+            "return $L", new FieldDeserializersChainBuilder(beanType).getInstance(field, fieldType))
         .build();
   }
 

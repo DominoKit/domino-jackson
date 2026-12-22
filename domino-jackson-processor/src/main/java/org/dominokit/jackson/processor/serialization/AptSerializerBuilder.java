@@ -213,7 +213,8 @@ public class AptSerializerBuilder extends AbstractJsonMapperGenerator {
             .addAnnotation(Override.class)
             .addStatement(
                 "return $L",
-                new FieldSerializerChainBuilder(beanType, false).getInstance(property.getValue()));
+                new FieldSerializerChainBuilder(beanType, false)
+                    .getInstance(property.getKey(), property.getValue()));
     newSerializerMethodBuilder.returns(
         ParameterizedTypeName.get(ClassName.get(JsonSerializer.class), DEFAULT_WILDCARD));
     builder.addMethod(newSerializerMethodBuilder.build());

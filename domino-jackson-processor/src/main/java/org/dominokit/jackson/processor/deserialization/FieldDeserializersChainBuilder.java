@@ -15,6 +15,7 @@
  */
 package org.dominokit.jackson.processor.deserialization;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.google.auto.common.MoreElements;
 import com.google.auto.common.MoreTypes;
 import com.squareup.javapoet.ClassName;
@@ -22,11 +23,15 @@ import com.squareup.javapoet.CodeBlock;
 import com.squareup.javapoet.TypeName;
 import java.util.Deque;
 import java.util.LinkedList;
+import java.util.Optional;
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.type.TypeMirror;
+import javax.tools.Diagnostic;
 import org.dominokit.jackson.deser.EnumJsonDeserializer;
 import org.dominokit.jackson.deser.array.ArrayJsonDeserializer;
 import org.dominokit.jackson.deser.array.dd.Array2dJsonDeserializer;
+import org.dominokit.jackson.deser.map.key.KeyDeserializer;
 import org.dominokit.jackson.processor.MappersChainBuilder;
 import org.dominokit.jackson.processor.ObjectMapperProcessor;
 import org.dominokit.jackson.processor.Type;
@@ -46,6 +51,8 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
   private CodeBlock.Builder builder = CodeBlock.builder();
   private Deque<TypeName> deserializers = new LinkedList<>();
   private final TypeMirror beanType;
+  private Element property;
+  private boolean propertyKeyCodecConsumed;
 
   /**
    * Constructor for FieldDeserializersChainBuilder.
@@ -71,7 +78,25 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
   /** {@inheritDoc} */
   @Override
   public CodeBlock getInstance(Element field) {
-    return builder.add(getFieldDeserializer(field.asType()), asClassesArray()).build();
+    return getInstance(field, elementType(field));
+  }
+
+  public CodeBlock getInstance(Element field, TypeMirror fieldType) {
+    this.property = field;
+    if (Type.getClassValueFromAnnotation(field, JsonDeserialize.class, "keyUsing").isPresent()
+        && !Type.isMap(fieldType)) {
+      ObjectMapperProcessor.messager.printMessage(
+          Diagnostic.Kind.ERROR,
+          "@JsonDeserialize(keyUsing = ...) can only be applied to a Map property",
+          field);
+    }
+    return builder.add(getFieldDeserializer(fieldType), asClassesArray()).build();
+  }
+
+  private TypeMirror elementType(Element element) {
+    return element instanceof ExecutableElement
+        ? ((ExecutableElement) element).getReturnType()
+        : element.asType();
   }
 
   /** {@inheritDoc} */
@@ -158,22 +183,57 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
       deserializers.addLast(MapDeserializerGenerator.generate(typeMirror));
     }
     return NEW_INSTANCE
-        + getKeyDeserializer(Type.keyType(typeMirror))
+        + getKeyDeserializer(typeMirror, Type.keyType(typeMirror))
         + ", "
         + getFieldDeserializer(Type.valueType(typeMirror))
         + ")";
   }
 
-  private String getKeyDeserializer(TypeMirror typeMirror) {
+  private String getKeyDeserializer(TypeMirror mapType, TypeMirror typeMirror) {
     typeMirror = Type.removeOuterWildCards(typeMirror);
+    TypeMirror customDeserializer = getCustomKeyDeserializer(mapType);
+    if (customDeserializer != null) {
+      deserializers.addLast(TypeName.get(customDeserializer));
+      return "new $T()";
+    }
     if (Type.isEnum(typeMirror)) return getEnumKeyDeserializer(typeMirror);
     return getBasicKeyDeserializer(typeMirror);
   }
 
+  private TypeMirror getCustomKeyDeserializer(TypeMirror mapType) {
+    if (property == null
+        || propertyKeyCodecConsumed
+        || property.getAnnotation(JsonDeserialize.class) == null
+        || !Type.isMap(mapType)) return null;
+    propertyKeyCodecConsumed = true;
+    Optional<TypeMirror> codecType =
+        Type.getClassValueFromAnnotation(property, JsonDeserialize.class, "keyUsing");
+    if (!codecType.isPresent()) return null;
+
+    TypeMirror deserializerType = codecType.get();
+    if (!Type.isAssignableFrom(deserializerType, KeyDeserializer.class)) {
+      ObjectMapperProcessor.messager.printMessage(
+          Diagnostic.Kind.ERROR,
+          "@JsonDeserialize(keyUsing = ...) class must extend "
+              + KeyDeserializer.class.getCanonicalName(),
+          property);
+      return null;
+    }
+    return deserializerType;
+  }
+
   private String getBasicKeyDeserializer(TypeMirror typeMirror) {
-    deserializers.addLast(
-        TypeRegistry.getKeyDeserializer(
-            Type.stringifyTypeWithPackage(Type.removeOuterWildCards(typeMirror))));
+    String keyTypeName = Type.stringifyTypeWithPackage(Type.removeOuterWildCards(typeMirror));
+    if (!TypeRegistry.hasKeyDeserializer(keyTypeName)) {
+      ObjectMapperProcessor.messager.printMessage(
+          Diagnostic.Kind.ERROR,
+          "No Domino key deserializer is registered for "
+              + typeMirror
+              + ". Add @JsonDeserialize(keyUsing = YourKeyDeserializer.class) with a Domino KeyDeserializer.",
+          property);
+      return "null";
+    }
+    deserializers.addLast(TypeRegistry.getKeyDeserializer(keyTypeName));
     return GET_INSTANCE;
   }
 

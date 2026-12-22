@@ -175,7 +175,8 @@ class SerializerBuilder extends AccessorsFilter {
         .returns(
             ParameterizedTypeName.get(
                 ClassName.get(JsonSerializer.class), ObjectMapperProcessor.DEFAULT_WILDCARD))
-        .addStatement("return $L", new FieldSerializerChainBuilder(beanType).getInstance(fieldType))
+        .addStatement(
+            "return $L", new FieldSerializerChainBuilder(beanType).getInstance(field, fieldType))
         .build();
   }
 

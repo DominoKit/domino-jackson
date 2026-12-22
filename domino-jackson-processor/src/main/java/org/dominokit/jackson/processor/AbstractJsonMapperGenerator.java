@@ -330,10 +330,7 @@ public abstract class AbstractJsonMapperGenerator {
    */
   protected final CodeBlock generateTypeInfo() {
     final Class<?> type = getMapperType();
-    CodeBlock.Builder builder =
-        CodeBlock.builder()
-            .indent()
-            .indent();
+    CodeBlock.Builder builder = CodeBlock.builder().indent().indent();
 
     if (type.equals(TypeDeserializationInfo.class)) {
       CodeBlock defaultImpl =

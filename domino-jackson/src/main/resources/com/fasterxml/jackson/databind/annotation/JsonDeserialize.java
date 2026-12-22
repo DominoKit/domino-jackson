@@ -79,8 +79,9 @@ public @interface JsonDeserialize {
   Class<?> contentUsing() default Void.class;
 
   /**
-   * <b>NOTE: </b>This is not yet used in GwtJackson. It is here to avoid GWT compilation errors
-   * when using annotated shared classes.
+   * <b>NOTE: </b>This property is read by Domino Jackson's annotation processor when generating
+   * map key deserializers. It is here to avoid GWT compilation errors when using annotated shared
+   * classes; GWT does not inspect the annotation at runtime.
    *
    * <p>Deserializer class to use for deserializing Map keys of annotated property. Can only be used
    * on instances (methods, fields, constructors), and not value classes themselves.

@@ -16,5 +16,7 @@
   -->
 
 <module>
+    <inherits name="com.fasterxml.jackson.databind.JacksonDatabind"/>
     <source path="JsonDeserialize.java"/>
+    <source path="JsonSerialize.java"/>
 </module>

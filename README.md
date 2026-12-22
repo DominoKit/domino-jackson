@@ -195,6 +195,63 @@ Domino-jackson supports any composition of the following:
 - Maps: `Map`, `SortedMap`, `EnumMap`, `HashMap`, `TreeMap`, `LinkedHashMap`, `IdentityHashMap`, and other common variants.
 - Nested POJOs (beans) composed of the above.
 
+### Custom map key codecs
+
+JSON object property names are strings. For a map whose key type is not one of the built-in key
+types, select Domino Jackson key codecs on the map property with Jackson's standard annotations:
+
+```java
+import java.util.Map;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import org.dominokit.jackson.JsonDeserializationContext;
+import org.dominokit.jackson.JsonSerializationContext;
+import org.dominokit.jackson.annotation.JSONMapper;
+import org.dominokit.jackson.deser.map.key.KeyDeserializer;
+import org.dominokit.jackson.ser.map.key.KeySerializer;
+
+@JSONMapper
+public class UserKey {
+  public String id;
+}
+
+public class UserKeySerializer extends KeySerializer<UserKey> {
+  @Override
+  protected String doSerialize(UserKey key, JsonSerializationContext context) {
+    return key.id;
+  }
+}
+
+public class UserKeyDeserializer extends KeyDeserializer<UserKey> {
+  @Override
+  protected UserKey doDeserialize(String text, JsonDeserializationContext context) {
+    UserKey key = new UserKey();
+    key.id = text;
+    return key;
+  }
+}
+
+@JSONMapper
+public class UserDirectory {
+  @JsonSerialize(keyUsing = UserKeySerializer.class)
+  @JsonDeserialize(keyUsing = UserKeyDeserializer.class)
+  public Map<UserKey, String> users;
+}
+```
+
+The example writes keys as JSON property names such as `"user-7"`. `@JSONMapper` on `UserKey`
+continues to control how it is written when used as a normal JSON value; `keyUsing` applies
+only to the annotated map property. Codec classes must be public, have public no-argument
+constructors, and match the declared map key type.
+
+The selected classes extend Domino Jackson's `KeySerializer` and `KeyDeserializer`. Those classes
+also implement Jackson Databind's key codec contracts, and the generated Domino mapper calls the
+Domino methods directly. This keeps map key conversion cross-platform without reflection. Jackson
+Databind-only custom key codecs that do not extend Domino's classes are not used by Domino Jackson's
+processor. When Jackson Databind itself invokes these codecs, the bridge supplies a default Domino
+context; Jackson's `SerializerProvider` and `DeserializationContext` are not exposed as Domino
+contexts. Domino-generated mappers receive their normal operation contexts.
+
 ## Registry generation
 
 Use `@JSONRegistration` to generate a `JsonRegistry` that maps `TypeToken` to mappers/readers/writers:

@@ -845,6 +845,14 @@ public final class TypeRegistry implements RegistryWrapper {
     throw new TypeDeserializerNotFoundException(typeName);
   }
 
+  public static boolean hasKeySerializer(String typeName) {
+    return keysMappers.containsKey(typeName);
+  }
+
+  public static boolean hasKeyDeserializer(String typeName) {
+    return keysMappers.containsKey(typeName);
+  }
+
   /**
    * getDeserializer.
    *

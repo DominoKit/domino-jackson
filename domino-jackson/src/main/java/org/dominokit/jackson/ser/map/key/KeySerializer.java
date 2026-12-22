@@ -16,6 +16,11 @@
 
 package org.dominokit.jackson.ser.map.key;
 
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.databind.JsonSerializer;
+import com.fasterxml.jackson.databind.SerializerProvider;
+import java.io.IOException;
+import org.dominokit.jackson.DefaultJsonSerializationContext;
 import org.dominokit.jackson.JsonSerializationContext;
 import org.dominokit.jackson.exception.JsonSerializationException;
 
@@ -23,7 +28,18 @@ import org.dominokit.jackson.exception.JsonSerializationException;
  * Base class for all the {@link java.util.Map} key serializer. It handles null values and
  * exceptions. The rest is delegated to implementations.
  */
-public abstract class KeySerializer<T> {
+public abstract class KeySerializer<T> extends JsonSerializer<T> {
+
+  /**
+   * Jackson Databind adapter for this Domino key serializer. Domino's annotation processor calls
+   * {@link #serialize(Object, JsonSerializationContext)} directly; this method keeps the class
+   * usable with Jackson's standard {@code @JsonSerialize(keyUsing = ...)} annotation as well.
+   */
+  @Override
+  public void serialize(T value, JsonGenerator generator, SerializerProvider provider)
+      throws IOException {
+    generator.writeFieldName(serialize(value, DefaultJsonSerializationContext.builder().build()));
+  }
 
   /**
    * mustBeEscaped

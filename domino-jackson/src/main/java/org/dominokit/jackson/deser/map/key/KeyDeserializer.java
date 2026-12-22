@@ -16,6 +16,9 @@
 
 package org.dominokit.jackson.deser.map.key;
 
+import com.fasterxml.jackson.databind.DeserializationContext;
+import java.io.IOException;
+import org.dominokit.jackson.DefaultJsonDeserializationContext;
 import org.dominokit.jackson.JsonDeserializationContext;
 import org.dominokit.jackson.exception.JsonDeserializationException;
 
@@ -23,7 +26,17 @@ import org.dominokit.jackson.exception.JsonDeserializationException;
  * Base class for all the key deserializer. It handles null values and exceptions. The rest is
  * delegated to implementations.
  */
-public abstract class KeyDeserializer<T> {
+public abstract class KeyDeserializer<T> extends com.fasterxml.jackson.databind.KeyDeserializer {
+
+  /**
+   * Jackson Databind adapter for this Domino key deserializer. Domino's annotation processor calls
+   * {@link #deserialize(String, JsonDeserializationContext)} directly; this method also lets the
+   * class be selected with Jackson's standard {@code @JsonDeserialize(keyUsing = ...)} annotation.
+   */
+  @Override
+  public T deserializeKey(String key, DeserializationContext context) throws IOException {
+    return deserialize(key, DefaultJsonDeserializationContext.builder().build());
+  }
 
   /**
    * Deserializes a key into an object.

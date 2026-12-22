@@ -15,6 +15,7 @@
  */
 package org.dominokit.jackson.processor.serialization;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.google.auto.common.MoreElements;
 import com.google.auto.common.MoreTypes;
 import com.squareup.javapoet.ClassName;
@@ -22,9 +23,13 @@ import com.squareup.javapoet.CodeBlock;
 import com.squareup.javapoet.TypeName;
 import java.util.Deque;
 import java.util.LinkedList;
+import java.util.Optional;
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.type.TypeMirror;
+import javax.tools.Diagnostic;
 import org.dominokit.jackson.processor.MappersChainBuilder;
+import org.dominokit.jackson.processor.ObjectMapperProcessor;
 import org.dominokit.jackson.processor.Type;
 import org.dominokit.jackson.processor.TypeRegistry;
 import org.dominokit.jackson.ser.CollectionJsonSerializer;
@@ -33,6 +38,7 @@ import org.dominokit.jackson.ser.IterableJsonSerializer;
 import org.dominokit.jackson.ser.array.ArrayJsonSerializer;
 import org.dominokit.jackson.ser.array.dd.Array2dJsonSerializer;
 import org.dominokit.jackson.ser.map.MapJsonSerializer;
+import org.dominokit.jackson.ser.map.key.KeySerializer;
 
 /**
  * Generate recursively a chain of Serializers for a specific type. for example for the <code>
@@ -49,6 +55,8 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
   private CodeBlock.Builder builder = CodeBlock.builder();
   private Deque<TypeName> serializers = new LinkedList<>();
   private final TypeMirror beanType;
+  private Element property;
+  private boolean propertyKeyCodecConsumed;
 
   /**
    * Constructor for FieldSerializerChainBuilder.
@@ -74,7 +82,25 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
   /** {@inheritDoc} */
   @Override
   public CodeBlock getInstance(Element field) {
-    return builder.add(getFieldSerializer(field.asType()), asClassesArray()).build();
+    return getInstance(field, elementType(field));
+  }
+
+  public CodeBlock getInstance(Element field, TypeMirror fieldType) {
+    this.property = field;
+    if (Type.getClassValueFromAnnotation(field, JsonSerialize.class, "keyUsing").isPresent()
+        && !Type.isMap(fieldType)) {
+      ObjectMapperProcessor.messager.printMessage(
+          Diagnostic.Kind.ERROR,
+          "@JsonSerialize(keyUsing = ...) can only be applied to a Map property",
+          field);
+    }
+    return builder.add(getFieldSerializer(fieldType), asClassesArray()).build();
+  }
+
+  private TypeMirror elementType(Element element) {
+    return element instanceof ExecutableElement
+        ? ((ExecutableElement) element).getReturnType()
+        : element.asType();
   }
 
   /** {@inheritDoc} */
@@ -156,21 +182,60 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
   private String getMapSerializer(TypeMirror typeMirror) {
     serializers.addLast(TypeName.get(MapJsonSerializer.class));
     return NEW_INSTANCE
-        + getKeySerializer(Type.keyType(typeMirror))
+        + getKeySerializer(typeMirror, Type.keyType(typeMirror))
         + ", "
         + getFieldSerializer(Type.valueType(typeMirror))
         + ")";
   }
 
-  private String getKeySerializer(TypeMirror typeMirror) {
+  private String getKeySerializer(TypeMirror mapType, TypeMirror typeMirror) {
     typeMirror = Type.removeOuterWildCards(typeMirror);
-    if (Type.isEnum(typeMirror))
-      serializers.addLast(TypeRegistry.getKeySerializer(Enum.class.getName()));
-    else
-      serializers.addLast(
-          TypeRegistry.getKeySerializer(
-              Type.stringifyTypeWithPackage(Type.removeOuterWildCards(typeMirror))));
+    TypeMirror customSerializer = getCustomKeySerializer(mapType);
+    if (customSerializer != null) {
+      serializers.addLast(TypeName.get(customSerializer));
+      return "new $T()";
+    }
+    String keyTypeName =
+        Type.isEnum(typeMirror)
+            ? Enum.class.getName()
+            : Type.stringifyTypeWithPackage(Type.removeOuterWildCards(typeMirror));
+    if (!TypeRegistry.hasKeySerializer(keyTypeName)) {
+      reportMissingKeySerializer(typeMirror);
+      return "null";
+    }
+    serializers.addLast(TypeRegistry.getKeySerializer(keyTypeName));
     return GET_INSTANCE;
+  }
+
+  private void reportMissingKeySerializer(TypeMirror keyType) {
+    ObjectMapperProcessor.messager.printMessage(
+        Diagnostic.Kind.ERROR,
+        "No Domino key serializer is registered for "
+            + keyType
+            + ". Add @JsonSerialize(keyUsing = YourKeySerializer.class) with a Domino KeySerializer.",
+        property);
+  }
+
+  private TypeMirror getCustomKeySerializer(TypeMirror mapType) {
+    if (property == null
+        || propertyKeyCodecConsumed
+        || property.getAnnotation(JsonSerialize.class) == null
+        || !Type.isMap(mapType)) return null;
+    propertyKeyCodecConsumed = true;
+    Optional<TypeMirror> codecType =
+        Type.getClassValueFromAnnotation(property, JsonSerialize.class, "keyUsing");
+    if (!codecType.isPresent()) return null;
+
+    TypeMirror serializerType = codecType.get();
+    if (!Type.isAssignableFrom(serializerType, KeySerializer.class)) {
+      ObjectMapperProcessor.messager.printMessage(
+          Diagnostic.Kind.ERROR,
+          "@JsonSerialize(keyUsing = ...) class must extend "
+              + KeySerializer.class.getCanonicalName(),
+          property);
+      return null;
+    }
+    return serializerType;
   }
 
   private String getCollectionSerializer(TypeMirror typeMirror) {
