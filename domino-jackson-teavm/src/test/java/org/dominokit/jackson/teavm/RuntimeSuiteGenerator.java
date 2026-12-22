@@ -41,7 +41,7 @@ public final class RuntimeSuiteGenerator {
     Files.createDirectories(sources);
     Map<String, String> cases = new TreeMap<>();
     collectSuite(JacksonAptSuite.class, "Server", 482, cases);
-    collectSuite(GwtJacksonAptSuite.class, "Gwt", 482, cases);
+    collectSuite(GwtJacksonAptSuite.class, "Gwt", 491, cases);
     collectSuite(JacksonContextProviderTest.class, "Standalone", 2, cases);
     collectSuite(DefaultDateKeyParserTest.class, "Standalone", 1, cases);
 

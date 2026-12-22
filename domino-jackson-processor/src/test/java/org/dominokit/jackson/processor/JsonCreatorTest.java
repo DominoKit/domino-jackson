@@ -16,7 +16,10 @@
 package org.dominokit.jackson.processor;
 
 import static com.google.common.truth.Truth.assertThat;
+import static com.google.testing.compile.Compiler.javac;
 
+import com.google.testing.compile.Compilation;
+import com.google.testing.compile.JavaFileObjects;
 import java.util.Date;
 import org.dominokit.jackson.processor.bean.*;
 import org.junit.Test;
@@ -39,5 +42,43 @@ public class JsonCreatorTest {
     CreatorParent result = CreatorParent_MapperImpl.INSTANCE.read(json);
 
     assertThat(result).isEqualTo(creatorParent);
+  }
+
+  @Test
+  public void delegating_json_creator_deserializes_scalar_input() {
+    DelegatingStringCreator result = DelegatingStringCreator_MapperImpl.INSTANCE.read("\"value\"");
+
+    assertThat(result.getValue()).isEqualTo("value");
+  }
+
+  @Test
+  public void delegating_json_creator_deserializes_the_whole_object_into_its_argument() {
+    DelegatingPayloadCreator result =
+        DelegatingPayloadCreator_MapperImpl.INSTANCE.read("{\"name\":\"delegated\"}");
+
+    assertThat(result.getPayload()).isNotNull();
+    assertThat(result.getPayload().getName()).isEqualTo("delegated");
+  }
+
+  @Test
+  public void delegating_json_creator_requires_exactly_one_parameter() {
+    Compilation compilation =
+        javac()
+            .withProcessors(new ObjectMapperProcessor())
+            .compile(
+                JavaFileObjects.forSourceString(
+                    "test.InvalidDelegatingCreator",
+                    "package test;\n"
+                        + "import com.fasterxml.jackson.annotation.JsonCreator;\n"
+                        + "import org.dominokit.jackson.annotation.JSONMapper;\n"
+                        + "@JSONMapper class InvalidDelegatingCreator {\n"
+                        + "  @JsonCreator(mode = JsonCreator.Mode.DELEGATING)\n"
+                        + "  InvalidDelegatingCreator(String first, String second) {}\n"
+                        + "}\n"));
+
+    com.google.testing.compile.CompilationSubject.assertThat(compilation).failed();
+    com.google.testing.compile.CompilationSubject.assertThat(compilation)
+        .hadErrorContaining(
+            "@JsonCreator(mode = DELEGATING) requires exactly one creator parameter");
   }
 }

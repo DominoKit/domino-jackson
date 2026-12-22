@@ -201,6 +201,9 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
         && (((DeclaredType) beanType).asElement().getKind() == ElementKind.CLASS || isRecord())
         && !((DeclaredType) beanType).asElement().getModifiers().contains(Modifier.ABSTRACT)) {
       methods.add(buildInitInstanceBuilderMethod());
+      if (isDelegatingJsonCreator()) {
+        methods.add(buildDelegatingDeserializeWrappedMethod());
+      }
     }
 
     MethodSpec initIgnoreFieldsMethod = buildInitIgnoreFields(beanType);
@@ -331,6 +334,12 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
     return ((DeclaredType) beanType)
         .asElement().getEnclosedElements().stream()
             .anyMatch(o -> o.getAnnotation(JsonCreator.class) != null);
+  }
+
+  private boolean isDelegatingJsonCreator() {
+    ExecutableElement creator = getCreator();
+    return creator != null
+        && creator.getAnnotation(JsonCreator.class).mode() == JsonCreator.Mode.DELEGATING;
   }
 
   private boolean isRecord() {
@@ -480,6 +489,11 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
         creator = getRecordCanonicalConstructor().get();
       }
       List<? extends VariableElement> parameterTypes = creator.getParameters();
+      if (isDelegatingJsonCreator() && parameterTypes.size() != 1) {
+        throw new JsonDeserializationException(
+            "@JsonCreator(mode = DELEGATING) requires exactly one creator parameter for "
+                + beanType);
+      }
       parameterBuilders =
           parameterTypes.stream()
               .map(o -> new ParameterDeserializerBuilder(typeUtils, beanType, o))
@@ -611,6 +625,13 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
               + buildMethodName
               + "(), bufferedProperties)",
           ParameterizedTypeName.get(ClassName.get(Instance.class), ClassName.get(beanType)));
+    } else if (isDelegatingJsonCreator()) {
+      ParameterDeserializerBuilder parameterBuilder = parameterBuilders.get(0);
+      builder.addStatement(
+          "return new $T($N($L.deserialize(reader, ctx)), bufferedProperties)",
+          ParameterizedTypeName.get(ClassName.get(Instance.class), ClassName.get(beanType)),
+          createMethod,
+          parameterBuilder.getDeserializerName());
     } else if (isUseJsonCreator() || isRecord()) {
       buildAssignProperties(beanType, createMethod, builder);
     } else {
@@ -663,6 +684,22 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
         .returns(
             ParameterizedTypeName.get(
                 ClassName.get(MapLike.class), ClassName.get(HasDeserializerAndParameters.class)))
+        .build();
+  }
+
+  private MethodSpec buildDelegatingDeserializeWrappedMethod() {
+    return MethodSpec.methodBuilder("deserializeWrapped")
+        .addModifiers(Modifier.PUBLIC)
+        .addAnnotation(Override.class)
+        .returns(TypeName.get(beanType))
+        .addParameter(JsonReader.class, "reader")
+        .addParameter(JsonDeserializationContext.class, "ctx")
+        .addParameter(JsonDeserializerParameters.class, "params")
+        .addParameter(IdentityDeserializationInfo.class, "identityInfo")
+        .addParameter(TypeDeserializationInfo.class, "typeInfo")
+        .addParameter(String.class, "typeInformation")
+        .addStatement(
+            "return instanceBuilder.newInstance(reader, ctx, params, null, null).getInstance()")
         .build();
   }
 

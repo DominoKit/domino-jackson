@@ -27,7 +27,7 @@ public class CreatorParent {
   private String name;
   private CreatorChild child;
 
-  @JsonCreator
+  @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
   public CreatorParent(
       @JsonProperty("id") int id,
       @JsonProperty("name") String name,
