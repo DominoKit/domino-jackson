@@ -15,32 +15,114 @@
  */
 package org.dominokit.jackson.deser.array.cast;
 
-import elemental2.core.JsArray;
-import elemental2.core.JsNumber;
-import jsinterop.base.Js;
+import org.dominokit.jackson.exception.JsonDeserializationException;
 import org.dominokit.jackson.stream.JsonReader;
 import org.dominokit.jackson.stream.JsonToken;
 
 /** The base implementation for reading a number array json */
 public abstract class BaseJsNumberArrayReader {
 
-  /**
-   * @param reader {@link JsonReader}
-   * @return {@link JsArray<JsNumber>}
-   */
-  JsArray<JsNumber> readNumberArray(JsonReader reader) {
-    JsArray<JsNumber> jsArray = new JsArray<>();
+  protected final double[] readDoubleArray(JsonReader reader) {
+    DoubleBuffer values = new DoubleBuffer();
     reader.beginArray();
     while (JsonToken.END_ARRAY != reader.peek()) {
-      if (JsonToken.NULL == reader.peek()) {
-        reader.skipValue();
-        jsArray.push(null);
-      } else {
-        jsArray.push((JsNumber) Js.cast(reader.nextInt()));
-      }
+      rejectNullElement(reader);
+      values.add(reader.nextDouble());
     }
     reader.endArray();
+    return values.toArray();
+  }
 
-    return jsArray;
+  protected final int[] readIntegerArray(JsonReader reader) {
+    IntBuffer values = new IntBuffer();
+    reader.beginArray();
+    while (JsonToken.END_ARRAY != reader.peek()) {
+      rejectNullElement(reader);
+      values.add(reader.nextInt());
+    }
+    reader.endArray();
+    return values.toArray();
+  }
+
+  protected final short[] readShortArray(JsonReader reader) {
+    ShortBuffer values = new ShortBuffer();
+    reader.beginArray();
+    while (JsonToken.END_ARRAY != reader.peek()) {
+      rejectNullElement(reader);
+      values.add((short) reader.nextInt());
+    }
+    reader.endArray();
+    return values.toArray();
+  }
+
+  private static void rejectNullElement(JsonReader reader) {
+    if (JsonToken.NULL == reader.peek()) {
+      reader.skipValue();
+      throw new JsonDeserializationException(
+          "Cannot deserialize null into a primitive numeric array");
+    }
+  }
+
+  private static final class DoubleBuffer {
+    private double[] values = new double[8];
+    private int size;
+
+    private void add(double value) {
+      if (size == values.length) {
+        double[] grown = new double[values.length * 2];
+        System.arraycopy(values, 0, grown, 0, size);
+        values = grown;
+      }
+      values[size++] = value;
+    }
+
+    private double[] toArray() {
+      if (size == values.length) return values;
+      double[] result = new double[size];
+      System.arraycopy(values, 0, result, 0, size);
+      return result;
+    }
+  }
+
+  private static final class IntBuffer {
+    private int[] values = new int[8];
+    private int size;
+
+    private void add(int value) {
+      if (size == values.length) {
+        int[] grown = new int[values.length * 2];
+        System.arraycopy(values, 0, grown, 0, size);
+        values = grown;
+      }
+      values[size++] = value;
+    }
+
+    private int[] toArray() {
+      if (size == values.length) return values;
+      int[] result = new int[size];
+      System.arraycopy(values, 0, result, 0, size);
+      return result;
+    }
+  }
+
+  private static final class ShortBuffer {
+    private short[] values = new short[8];
+    private int size;
+
+    private void add(short value) {
+      if (size == values.length) {
+        short[] grown = new short[values.length * 2];
+        System.arraycopy(values, 0, grown, 0, size);
+        values = grown;
+      }
+      values[size++] = value;
+    }
+
+    private short[] toArray() {
+      if (size == values.length) return values;
+      short[] result = new short[size];
+      System.arraycopy(values, 0, result, 0, size);
+      return result;
+    }
   }
 }

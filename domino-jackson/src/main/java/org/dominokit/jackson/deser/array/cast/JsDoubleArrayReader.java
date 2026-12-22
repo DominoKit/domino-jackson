@@ -15,9 +15,6 @@
  */
 package org.dominokit.jackson.deser.array.cast;
 
-import elemental2.core.JsArray;
-import elemental2.core.JsNumber;
-import jsinterop.base.Js;
 import org.dominokit.jackson.JacksonContext;
 import org.dominokit.jackson.stream.JsonReader;
 
@@ -27,11 +24,6 @@ public class JsDoubleArrayReader extends BaseJsNumberArrayReader
   /** {@inheritDoc} */
   @Override
   public double[] readArray(JsonReader reader) {
-    return reinterpretCast(super.readNumberArray(reader));
-  }
-
-  private static double[] reinterpretCast(JsArray<JsNumber> value) {
-    JsArray<JsNumber> slice = value.slice();
-    return Js.uncheckedCast(slice.asArray(new JsNumber[slice.length]));
+    return readDoubleArray(reader);
   }
 }

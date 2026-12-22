@@ -22,6 +22,7 @@ import org.dominokit.jackson.client.deser.*;
 import org.dominokit.jackson.client.deser.array.ArrayJsonDeserializerTest;
 import org.dominokit.jackson.client.deser.array.ByteArray2dJsonDeserializerTest;
 import org.dominokit.jackson.client.deser.array.ByteArrayJsonDeserializerTest;
+import org.dominokit.jackson.client.deser.array.PrimitiveNumericArrayJsonDeserializerTest;
 import org.dominokit.jackson.client.deser.collection.CollectionJsonDeserializerTest;
 import org.dominokit.jackson.client.deser.collection.IterableJsonDeserializerTest;
 import org.dominokit.jackson.client.deser.collection.ListJsonDeserializerTest;
@@ -111,6 +112,7 @@ public class GwtJacksonAptSuite extends GWTTestSuite {
     suite.addTestSuite(ArrayJsonDeserializerTest.class);
     suite.addTestSuite(ByteArrayJsonDeserializerTest.class);
     suite.addTestSuite(ByteArray2dJsonDeserializerTest.class);
+    suite.addTestSuite(PrimitiveNumericArrayJsonDeserializerTest.class);
     suite.addTestSuite(BigDecimalJsonDeserializerTest.class);
     suite.addTestSuite(BigIntegerJsonDeserializerTest.class);
     suite.addTestSuite(BooleanJsonDeserializerTest.class);
