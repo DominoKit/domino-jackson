@@ -22,6 +22,7 @@ import java.util.List;
 /** Validates the dashboard settings before a benchmark run is created. */
 public final class RunRequestValidator {
   private static final List<Integer> DEFAULT_SIZES = List.of(1000, 10000);
+  private static final List<Integer> SUPPORTED_SIZES = List.of(1000, 4400, 10000, 20000);
 
   private RunRequestValidator() {}
 
@@ -29,7 +30,7 @@ public final class RunRequestValidator {
    * Creates a validated request, using both supported sizes when sizes are omitted or empty.
    *
    * @param mode the exact name of a {@link RunMode}
-   * @param sizes the requested input sizes, each 1000 or 10000
+   * @param sizes the requested input sizes, each 1000, 4400, 10000, or 20000
    * @param warmups the number of warmup iterations, from 1 through 10
    * @param iterations the number of measured iterations, from 1 through 20
    * @return the validated run settings
@@ -57,8 +58,8 @@ public final class RunRequestValidator {
     List<Integer> runSizes =
         sizes == null || sizes.isEmpty() ? DEFAULT_SIZES : new ArrayList<>(sizes);
     for (Integer size : runSizes) {
-      if (size == null || !DEFAULT_SIZES.contains(size)) {
-        throw new IllegalArgumentException("sizes must contain only 1000 or 10000");
+      if (size == null || !SUPPORTED_SIZES.contains(size)) {
+        throw new IllegalArgumentException("sizes must contain only 1000, 4400, 10000, or 20000");
       }
     }
 

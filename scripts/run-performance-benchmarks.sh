@@ -1,4 +1,18 @@
 #!/usr/bin/env bash
+# Copyright © 2019 Dominokit
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,7 +26,7 @@ WARMUPS=""
 ITERATIONS=""
 
 invalid_settings() {
-  echo "Usage: $0 [--run-id UUID] [--sizes 1000,10000] [--warmups 1..10] [--iterations 1..20]" >&2
+  echo "Usage: $0 [--run-id UUID] [--sizes 1000,10000,20000] [--warmups 1..10] [--iterations 1..20]" >&2
   exit 2
 }
 
@@ -24,10 +38,8 @@ while (( $# > 0 )); do
       RUN_ID="$2"
       ;;
     --sizes)
-      case "$2" in
-        1000|10000|1000,10000|10000,1000) SIZES="$2" ;;
-        *) invalid_settings ;;
-      esac
+      [[ "$2" =~ ^(1000|10000|20000)(,(1000|10000|20000))*$ ]] || invalid_settings
+      SIZES="$2"
       ;;
     --warmups)
       [[ "$2" =~ ^([1-9]|10)$ ]] || invalid_settings
@@ -152,7 +164,7 @@ stage jfr
 echo "Recording separate JVM CPU and allocation profiles for each selected workload..."
 PROFILE_ROOT="$REPORT_DIR/profiles/jvm"
 if mkdir -- "$REPORT_DIR/profiles" && mkdir -- "$PROFILE_ROOT"; then
-  SCENARIOS=(numeric:Numeric text-enum:TextEnum temporal:Temporal containers:Containers nested:Nested mixed:Mixed)
+  SCENARIOS=(numeric:Numeric text-enum:TextEnum string-edge:StringEdge temporal:Temporal containers:Containers nested:Nested mixed:Mixed)
   for size in "${SELECTED_SIZES[@]}"; do
     for entry in "${SCENARIOS[@]}"; do
       scenario="${entry%:*}"

@@ -1,5 +1,6 @@
 <module rename-to="benchmark_profile">
   <inherits name="com.google.gwt.user.User"/>
+  <inherits name="com.google.gwt.json.JSON"/>
   <inherits name="org.dominokit.jackson.Jackson"/>
   <source path="model"/>
   <source path="browser"/>

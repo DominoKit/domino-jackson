@@ -85,9 +85,9 @@ public final class DashboardServer implements AutoCloseable {
   public static void main(String[] args) {
     try {
       Path repository = Path.of(System.getProperty("dashboard.repositoryRoot", "."));
-      DashboardServer dashboard = start(repository, PORT);
+      DashboardServer dashboard = start(repository, Integer.getInteger("dashboard.port", PORT));
       Runtime.getRuntime().addShutdownHook(new Thread(dashboard::close));
-      System.out.println("Benchmark dashboard: http://" + LOOPBACK + ":" + PORT + "/");
+      System.out.println("Benchmark dashboard: http://" + LOOPBACK + ":" + dashboard.port() + "/");
     } catch (BindException exception) {
       System.err.println(
           "Could not start the benchmark dashboard: port " + PORT + " is already in use");

@@ -59,6 +59,7 @@ final class ReportStore {
           BROWSER_HOTSPOTS,
           "payload-sizes-1000.csv",
           "payload-sizes-10000.csv",
+          "payload-sizes-20000.csv",
           BROWSER_REPORT);
   private static final List<String> LOGS =
       List.of(
@@ -71,11 +72,11 @@ final class ReportStore {
       Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
   private static final Pattern JVM_PROFILE =
       Pattern.compile(
-          "jvm-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)"
+          "jvm-profile-(1000|4400|10000|20000)-(numeric|text-enum|string-edge|temporal|containers|nested|mixed|issue-67-dataset|issue-67-jsonparser-tree-parse)"
               + "-(serialize|deserialize)\\.jfr");
   private static final Pattern BROWSER_PROFILE =
       Pattern.compile(
-          "gwt-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)"
+          "gwt-profile-(1000|4400|10000|20000)-(numeric|text-enum|string-edge|temporal|containers|nested|mixed|issue-67-dataset|issue-67-jsonparser-tree-parse)"
               + "-(serialize|deserialize)\\.json");
 
   private final Path target;

@@ -83,7 +83,8 @@ public class BrowserProfileApiTest {
     assertTrue(Files.exists(Path.of(reports, "gwt-profile-1000-numeric-serialize.json")));
 
     for (String scenario :
-        List.of("numeric", "text-enum", "temporal", "containers", "nested", "mixed")) {
+        List.of(
+            "numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed")) {
       for (String operation : List.of("serialize", "deserialize")) {
         if (!scenario.equals("numeric") || !operation.equals("serialize")) {
           assertStatus(200, post(profilePath(id), profileFailure(scenario, operation)));
@@ -116,7 +117,8 @@ public class BrowserProfileApiTest {
       throws Exception {
     String id = startProfileStage();
     for (String scenario :
-        List.of("numeric", "text-enum", "temporal", "containers", "nested", "mixed")) {
+        List.of(
+            "numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed")) {
       for (String operation : List.of("serialize", "deserialize")) {
         assertStatus(200, post(profilePath(id), profileFailure(scenario, operation)));
       }
@@ -132,16 +134,17 @@ public class BrowserProfileApiTest {
   public void completesAfterEveryExpectedProfileIsStored() throws Exception {
     String id = startProfileStage();
     for (String scenario :
-        List.of("numeric", "text-enum", "temporal", "containers", "nested", "mixed")) {
+        List.of(
+            "numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed")) {
       for (String operation : List.of("serialize", "deserialize")) {
         assertStatus(200, post(profilePath(id), successfulProfile(scenario, operation)));
       }
     }
     String status = get("/api/runs/" + id);
     assertTrue(status.contains("\"status\":\"complete\""));
-    assertTrue(status.contains("\"browserProfileReceived\":12"));
+    assertTrue(status.contains("\"browserProfileReceived\":14"));
     String hotspots = Files.readString(reportDirectory(id).resolve("browser-hotspots.json"));
-    assertEquals(12, hotspots.split("\\\"sampleCount\\\"").length - 1);
+    assertEquals(14, hotspots.split("\\\"sampleCount\\\"").length - 1);
     assertTrue(status.contains("browser-results.json"));
   }
 
@@ -179,7 +182,8 @@ public class BrowserProfileApiTest {
   private String timingReport() {
     StringJoinerBuilder rows = new StringJoinerBuilder();
     for (String scenario :
-        List.of("numeric", "text-enum", "temporal", "containers", "nested", "mixed")) {
+        List.of(
+            "numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed")) {
       rows.add(
           "{\"scenario\":\""
               + scenario

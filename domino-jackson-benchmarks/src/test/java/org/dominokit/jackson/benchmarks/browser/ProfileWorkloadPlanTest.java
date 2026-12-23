@@ -44,9 +44,15 @@ public class ProfileWorkloadPlanTest {
     List<String> expected = new ArrayList<>();
     for (int size : new int[] {10000, 1000}) {
       for (String scenario :
-          Arrays.asList("numeric", "text-enum", "temporal", "containers", "nested", "mixed")) {
+          Arrays.asList(
+              "numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed")) {
         expected.add(size + ":" + scenario + ":serialize");
         expected.add(size + ":" + scenario + ":deserialize");
+      }
+      if (size == 10000) {
+        expected.add(size + ":issue-67-dataset:serialize");
+        expected.add(size + ":issue-67-dataset:deserialize");
+        expected.add(size + ":issue-67-jsonparser-tree-parse:deserialize");
       }
     }
     assertEquals(expected, keys);
@@ -56,5 +62,40 @@ public class ProfileWorkloadPlanTest {
   public void returnedWorkloadsCannotBeChanged() {
     List<ProfileWorkload> workloads = ProfileWorkloadPlan.forSizes(Arrays.asList(1000));
     assertThrows(UnsupportedOperationException.class, workloads::clear);
+  }
+
+  @Test
+  public void includesIssue67WorkloadOnlyForTheReportedHomeCount() {
+    List<ProfileWorkload> workloads = ProfileWorkloadPlan.forSizes(Arrays.asList(4400));
+    List<String> issue67Keys =
+        workloads.stream()
+            .filter(workload -> workload.getScenario().startsWith("issue-67-"))
+            .map(workload -> workload.getSize() + ":" + workload.getOperation())
+            .collect(Collectors.toList());
+    assertEquals(
+        Arrays.asList("4400:serialize", "4400:deserialize", "4400:deserialize"), issue67Keys);
+  }
+
+  @Test
+  public void includesIssue67WorkloadForLargeStressSize() {
+    List<ProfileWorkload> workloads = ProfileWorkloadPlan.forSizes(Arrays.asList(10000));
+    List<String> issue67Keys =
+        workloads.stream()
+            .filter(workload -> workload.getScenario().startsWith("issue-67-"))
+            .map(workload -> workload.getSize() + ":" + workload.getOperation())
+            .collect(Collectors.toList());
+    assertEquals(
+        Arrays.asList("10000:serialize", "10000:deserialize", "10000:deserialize"), issue67Keys);
+  }
+
+  @Test
+  public void includesIssue67WorkloadForMaximumStressSize() {
+    List<ProfileWorkload> workloads = ProfileWorkloadPlan.forSizes(Arrays.asList(20000));
+    assertEquals(3, workloads.size());
+    assertEquals(
+        3,
+        workloads.stream()
+            .filter(workload -> workload.getScenario().startsWith("issue-67-"))
+            .count());
   }
 }

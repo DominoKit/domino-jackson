@@ -26,7 +26,7 @@ final class ProfileWorkloadPlan {
   static final String DESERIALIZE = "deserialize";
 
   private static final String[] SCENARIOS = {
-    "numeric", "text-enum", "temporal", "containers", "nested", "mixed"
+    "numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed"
   };
 
   private ProfileWorkloadPlan() {}
@@ -34,9 +34,16 @@ final class ProfileWorkloadPlan {
   static List<ProfileWorkload> forSizes(List<Integer> sizes) {
     List<ProfileWorkload> workloads = new ArrayList<>();
     for (int size : sizes) {
-      for (String scenario : SCENARIOS) {
-        workloads.add(new ProfileWorkload(size, scenario, SERIALIZE));
-        workloads.add(new ProfileWorkload(size, scenario, DESERIALIZE));
+      if (size != 20000) {
+        for (String scenario : SCENARIOS) {
+          workloads.add(new ProfileWorkload(size, scenario, SERIALIZE));
+          workloads.add(new ProfileWorkload(size, scenario, DESERIALIZE));
+        }
+      }
+      if (size == 4400 || size == 10000 || size == 20000) {
+        workloads.add(new ProfileWorkload(size, "issue-67-dataset", SERIALIZE));
+        workloads.add(new ProfileWorkload(size, "issue-67-dataset", DESERIALIZE));
+        workloads.add(new ProfileWorkload(size, "issue-67-jsonparser-tree-parse", DESERIALIZE));
       }
     }
     return Collections.unmodifiableList(workloads);

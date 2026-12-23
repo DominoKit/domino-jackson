@@ -35,7 +35,7 @@ import java.util.stream.Stream;
 
 /** Exports a JVM hotspot JSON array from the generated profile directories. */
 public final class ProfileReportWriter {
-  private static final Set<String> SIZES = Set.of("1000", "10000");
+  private static final Set<String> SIZES = Set.of("1000", "10000", "20000");
 
   private ProfileReportWriter() {}
 

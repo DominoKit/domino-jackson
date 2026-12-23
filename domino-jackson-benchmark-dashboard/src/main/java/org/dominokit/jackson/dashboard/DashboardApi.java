@@ -40,7 +40,9 @@ final class DashboardApi {
   private static final int MAX_BODY_SIZE = 1024 * 1024;
   private static final Set<String> RUN_FIELDS = Set.of("mode", "sizes", "warmups", "iterations");
   private static final Set<String> SCENARIOS =
-      Set.of("numeric", "text-enum", "temporal", "containers", "nested", "mixed");
+      Set.of("numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed");
+  private static final Set<String> ISSUE_67_SCENARIOS =
+      Set.of("issue-67-dataset", "issue-67-jsonparser-tree-parse");
   private static final Set<String> BROWSER_FIELDS =
       Set.of(
           "scenario",
@@ -191,7 +193,14 @@ final class DashboardApi {
       throw new IllegalArgumentException("userAgent is too long");
     }
     List<?> results = array(body.get("results"));
-    if (results.size() != SCENARIOS.size() * request.getSizes().size()) {
+    int expectedResults =
+        request.getSizes().stream()
+            .mapToInt(
+                size ->
+                    (hasStandardScenarios(size) ? SCENARIOS.size() : 0)
+                        + (hasIssue67(size) ? ISSUE_67_SCENARIOS.size() : 0))
+            .sum();
+    if (results.size() != expectedResults) {
       throw new IllegalArgumentException("Expected one result per scenario and selected size");
     }
     Set<String> seen = new HashSet<>();
@@ -202,7 +211,8 @@ final class DashboardApi {
       }
       String scenario = string(row.get("scenario"), "scenario");
       int size = integer(row.get("size"), "size");
-      if (!SCENARIOS.contains(scenario)
+      if (!((hasStandardScenarios(size) && SCENARIOS.contains(scenario))
+              || (hasIssue67(size) && ISSUE_67_SCENARIOS.contains(scenario)))
           || !request.getSizes().contains(size)
           || !seen.add(scenario + ":" + size)) {
         throw new IllegalArgumentException("Unknown or repeated browser scenario and size");
@@ -228,7 +238,8 @@ final class DashboardApi {
     String scenario = string(body.get("scenario"), "scenario");
     String operation = string(body.get("operation"), "operation");
     int size = integer(body.get("size"), "size");
-    if (!SCENARIOS.contains(scenario)
+    if (!((hasStandardScenarios(size) && SCENARIOS.contains(scenario))
+            || (hasIssue67(size) && ISSUE_67_SCENARIOS.contains(scenario)))
         || !OPERATIONS.contains(operation)
         || !request.getSizes().contains(size)) {
       throw new IllegalArgumentException("Unknown browser profile workload");
@@ -250,6 +261,14 @@ final class DashboardApi {
       throw new IllegalArgumentException("Unexpected browser profile trace fields");
     }
     return new BrowserProfile(scenario, operation, size, permutation, null);
+  }
+
+  private static boolean hasIssue67(int size) {
+    return size == 4400 || size == 10000 || size == 20000;
+  }
+
+  private static boolean hasStandardScenarios(int size) {
+    return size != 20000;
   }
 
   private static Map<String, Object> profileObject(Object value) {

@@ -56,6 +56,18 @@ public class RunRequestValidatorTest {
   }
 
   @Test
+  public void acceptsIssue67HomeCount() {
+    assertEquals(
+        List.of(4400), RunRequestValidator.validate("GWT", List.of(4400), 1, 1).getSizes());
+  }
+
+  @Test
+  public void acceptsLargeStressSize() {
+    assertEquals(
+        List.of(20000), RunRequestValidator.validate("GWT", List.of(20000), 1, 1).getSizes());
+  }
+
+  @Test
   public void defaultsToBothSizesWhenSizesAreOmitted() {
     assertEquals(List.of(1000, 10000), RunRequestValidator.validate("BOTH", null, 1, 1).getSizes());
   }
@@ -76,7 +88,7 @@ public class RunRequestValidatorTest {
 
   @Test
   public void rejectsUnsupportedOrNullSizes() {
-    for (Integer size : Arrays.asList(0, 999, 1001, 9999, 10001, null)) {
+    for (Integer size : Arrays.asList(0, 999, 1001, 4401, 9999, 10001, null)) {
       assertThrows(
           IllegalArgumentException.class,
           () -> RunRequestValidator.validate("BOTH", Arrays.asList(1000, size), 1, 1));

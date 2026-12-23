@@ -207,7 +207,7 @@ public class DashboardApiTest {
 
   private String report() {
     List<String> scenarios =
-        List.of("numeric", "text-enum", "temporal", "containers", "nested", "mixed");
+        List.of("numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed");
     java.util.StringJoiner rows = new java.util.StringJoiner(",");
     for (String scenario : scenarios) {
       rows.add(

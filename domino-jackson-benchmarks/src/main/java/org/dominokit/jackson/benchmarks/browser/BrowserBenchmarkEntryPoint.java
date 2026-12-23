@@ -1,9 +1,25 @@
+/*
+ * Copyright © 2019 Dominokit
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package org.dominokit.jackson.benchmarks.browser;
 
 import com.google.gwt.core.client.EntryPoint;
 import com.google.gwt.core.client.Scheduler;
 import com.google.gwt.dom.client.Document;
 import com.google.gwt.dom.client.Element;
+import com.google.gwt.json.client.JSONParser;
 import com.google.gwt.user.client.Window;
 import com.google.gwt.user.client.ui.Button;
 import com.google.gwt.user.client.ui.RootPanel;
@@ -13,11 +29,13 @@ import java.util.List;
 import org.dominokit.jackson.ObjectMapper;
 import org.dominokit.jackson.benchmarks.model.BenchmarkDataFactory;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_ContainerMapperImpl;
+import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_Issue67MapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_LargeMapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_NestedMapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_NumericMapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_TemporalMapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_TextEnumMapperImpl;
+import org.dominokit.jackson.benchmarks.model.Issue67Results;
 
 /** Production compiled GWT benchmark. Input preparation happens outside timed sections. */
 public class BrowserBenchmarkEntryPoint implements EntryPoint {
@@ -94,7 +112,10 @@ public class BrowserBenchmarkEntryPoint implements EntryPoint {
       return sizes;
     }
     for (String part : value.split(",", -1)) {
-      if (!part.equals("1000") && !part.equals("10000")) {
+      if (!part.equals("1000")
+          && !part.equals("4400")
+          && !part.equals("10000")
+          && !part.equals("20000")) {
         return Collections.emptyList();
       }
       int size = Integer.parseInt(part);
@@ -115,6 +136,10 @@ public class BrowserBenchmarkEntryPoint implements EntryPoint {
   }
 
   private void runSize(int size) {
+    if (size == 20000) {
+      runIssue67(BenchmarkDataFactory.issue67Results(size));
+      return;
+    }
     run(
         "numeric",
         BenchmarkDataFactory.numericBeans(size, 1),
@@ -122,6 +147,10 @@ public class BrowserBenchmarkEntryPoint implements EntryPoint {
     run(
         "text-enum",
         BenchmarkDataFactory.textEnumBeans(size, 2),
+        BenchmarkMappers_TextEnumMapperImpl.INSTANCE);
+    run(
+        "string-edge",
+        BenchmarkDataFactory.stringEdgeBeans(size, 7),
         BenchmarkMappers_TextEnumMapperImpl.INSTANCE);
     run(
         "temporal",
@@ -139,6 +168,96 @@ public class BrowserBenchmarkEntryPoint implements EntryPoint {
         "mixed",
         BenchmarkDataFactory.mixedBeans(size, 6),
         BenchmarkMappers_LargeMapperImpl.INSTANCE);
+    if (size == 4400 || size == 10000) {
+      runIssue67(BenchmarkDataFactory.issue67Results(size));
+    }
+  }
+
+  private void runIssue67(Issue67Results data) {
+    String json = BenchmarkMappers_Issue67MapperImpl.INSTANCE.write(data);
+    for (int i = 0; i < warmups; i++) {
+      BenchmarkMappers_Issue67MapperImpl.INSTANCE.write(data);
+      BenchmarkMappers_Issue67MapperImpl.INSTANCE.read(json);
+      JSONParser.parseStrict(json);
+    }
+
+    double write = 0;
+    double read = 0;
+    double treeParse = 0;
+    for (int i = 0; i < iterations; i++) {
+      double start = now();
+      String output = BenchmarkMappers_Issue67MapperImpl.INSTANCE.write(data);
+      double written = now();
+      Issue67Results decoded = BenchmarkMappers_Issue67MapperImpl.INSTANCE.read(json);
+      double finished = now();
+      write += written - start;
+      read += finished - written;
+      if (decoded.homes.size() != data.homes.size() || output.length() != json.length()) {
+        throw new IllegalStateException("Benchmark output changed unexpectedly for issue-67");
+      }
+      double treeStart = now();
+      if (JSONParser.parseStrict(json) == null) {
+        throw new IllegalStateException("GWT JSONParser returned no value for issue-67");
+      }
+      treeParse += now() - treeStart;
+    }
+    write /= iterations;
+    read /= iterations;
+    treeParse /= iterations;
+    double writeObjectsPerSecond = data.homes.size() * 1000.0 / write;
+    double readObjectsPerSecond = data.homes.size() * 1000.0 / read;
+    if (tableBody != null) {
+      appendRow(
+          "issue-67-dataset",
+          data.homes.size(),
+          json.length(),
+          write,
+          read,
+          writeObjectsPerSecond,
+          readObjectsPerSecond);
+    }
+    rows.add(
+        "{\"scenario\":\"issue-67-dataset\",\"size\":"
+            + data.homes.size()
+            + ",\"warmups\":"
+            + warmups
+            + ",\"iterations\":"
+            + iterations
+            + ",\"writeMsPerList\":"
+            + jsonNumber(write)
+            + ",\"readMsPerList\":"
+            + jsonNumber(read)
+            + ",\"jsonChars\":"
+            + json.length()
+            + ",\"writeObjectsPerSecond\":"
+            + jsonNumber(writeObjectsPerSecond)
+            + ",\"readObjectsPerSecond\":"
+            + jsonNumber(readObjectsPerSecond)
+            + "}");
+    if (tableBody != null) {
+      appendRow(
+          "issue-67-jsonparser-tree-parse",
+          data.homes.size(),
+          json.length(),
+          0,
+          treeParse,
+          0,
+          data.homes.size() * 1000.0 / treeParse);
+    }
+    rows.add(
+        "{\"scenario\":\"issue-67-jsonparser-tree-parse\",\"size\":"
+            + data.homes.size()
+            + ",\"warmups\":"
+            + warmups
+            + ",\"iterations\":"
+            + iterations
+            + ",\"writeMsPerList\":0,\"readMsPerList\":"
+            + jsonNumber(treeParse)
+            + ",\"jsonChars\":"
+            + json.length()
+            + ",\"writeObjectsPerSecond\":0,\"readObjectsPerSecond\":"
+            + jsonNumber(data.homes.size() * 1000.0 / treeParse)
+            + "}");
   }
 
   private <T> void run(String scenario, List<T> data, ObjectMapper<List<T>> mapper) {

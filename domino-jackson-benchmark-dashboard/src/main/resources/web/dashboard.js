@@ -8,14 +8,18 @@ const clearButton = byId("clear-report");
 const scenarios = new Map([
   ["numeric", "Numeric"],
   ["text-enum", "Text and enum"],
+  ["string-edge", "String edge cases"],
   ["temporal", "Temporal and big numbers"],
   ["containers", "Containers"],
   ["nested", "Nested objects"],
   ["mixed", "Mixed fields"],
+  ["issue-67-dataset", "Issue #67 homes dataset"],
+  ["issue-67-jsonparser-tree-parse", "Issue #67 generic JSON tree parse only"],
 ]);
 const jmhScenarios = new Map([
   ["Numeric", "numeric"],
   ["TextEnum", "text-enum"],
+  ["StringEdge", "string-edge"],
   ["Temporal", "temporal"],
   ["Containers", "containers"],
   ["Nested", "nested"],
@@ -41,6 +45,7 @@ const artifactLabels = new Map([
   ["browser-results.json", "GWT browser results JSON"],
   ["payload-sizes-1000.csv", "JVM payload CSV (1,000 objects)"],
   ["payload-sizes-10000.csv", "JVM payload CSV (10,000 objects)"],
+  ["payload-sizes-20000.csv", "JVM payload CSV (20,000 objects)"],
   ["process.log", "Full process log"],
   ["build.log", "Maven build log"],
   ["jvm-results.log", "JMH baseline log"],
@@ -364,7 +369,10 @@ function validTiming(duration, through) {
 }
 
 function validBrowserRows(rows, run) {
-  if (!Array.isArray(rows) || rows.length !== scenarios.size * run.sizes.length) return false;
+  const expectedRows = run.sizes.reduce(
+    (count, size) => count + (size === 20000 ? 0 : 7)
+      + ((size === 4400 || size === 10000 || size === 20000) ? 2 : 0), 0);
+  if (!Array.isArray(rows) || rows.length !== expectedRows) return false;
   const seen = new Set();
   return rows.every(row => {
     if (!row || typeof row !== "object" || Array.isArray(row)
@@ -468,10 +476,10 @@ async function processProfileQueue() {
 
 function artifactLabel(name) {
   if (artifactLabels.has(name)) return artifactLabels.get(name);
-  if (/^jvm-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)-(serialize|deserialize)\.jfr$/.test(name)) {
+  if (/^jvm-profile-(1000|4400|10000|20000)-(numeric|text-enum|string-edge|temporal|containers|nested|mixed|issue-67-dataset|issue-67-jsonparser-tree-parse)-(serialize|deserialize)\.jfr$/.test(name)) {
     return "JVM raw profile · " + name.slice("jvm-profile-".length).replaceAll("-", " ");
   }
-  if (/^gwt-profile-(1000|10000)-(numeric|text-enum|temporal|containers|nested|mixed)-(serialize|deserialize)\.json$/.test(name)) {
+  if (/^gwt-profile-(1000|4400|10000|20000)-(numeric|text-enum|string-edge|temporal|containers|nested|mixed|issue-67-dataset|issue-67-jsonparser-tree-parse)-(serialize|deserialize)\.json$/.test(name)) {
     return "GWT raw trace · " + name.slice("gwt-profile-".length, -".json".length).replaceAll("-", " ");
   }
   if (/^gwt-profile-[0-9A-F]{32}\.symbolMap$/.test(name)) return "GWT diagnostic symbol map";
@@ -715,7 +723,7 @@ function renderHotspots(run, profiles, profileErrors) {
   const section = byId("hotspot-results");
   section.hidden = false;
   const statuses = [];
-  const jvmExpected = run.sizes.length * scenarios.size * 2;
+  const jvmExpected = run.sizes.length * (scenarios.size - 2) * 2;
   const jvmProfiles = profiles.filter(profile => profile.runtime === "JVM").length;
   if (run.mode !== "GWT") {
     statuses.push("JVM profiles: " + jvmProfiles + " / " + jvmExpected + " summarized.");

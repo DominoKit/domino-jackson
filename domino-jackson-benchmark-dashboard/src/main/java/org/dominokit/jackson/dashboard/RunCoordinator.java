@@ -47,10 +47,12 @@ final class RunCoordinator implements AutoCloseable {
   private static final String PROFILE_ANALYSIS_FAILED = "DASHBOARD_PROFILE_ANALYSIS_FAILED";
   private static final Pattern PROFILE_WORKLOAD =
       Pattern.compile(
-          "(1000|10000):(numeric|text-enum|temporal|containers|nested|mixed):"
+          "(1000|4400|10000|20000):(numeric|text-enum|string-edge|temporal|containers|nested|mixed|issue-67-dataset|issue-67-jsonparser-tree-parse):"
               + "(serialize|deserialize)");
   private static final Set<String> SCENARIOS =
-      Set.of("numeric", "text-enum", "temporal", "containers", "nested", "mixed");
+      Set.of("numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed");
+  private static final Set<String> ISSUE_67_SCENARIOS =
+      Set.of("issue-67-dataset", "issue-67-jsonparser-tree-parse");
   private static final int MAX_OUTPUT_TAIL = 8192;
 
   private final Path repository;
@@ -195,7 +197,12 @@ final class RunCoordinator implements AutoCloseable {
   }
 
   private static int expectedBrowserProfileCount(Run run) {
-    return run.request.getSizes().size() * SCENARIOS.size() * 2;
+    return run.request.getSizes().stream()
+        .mapToInt(
+            size ->
+                (size == 20000 ? 0 : SCENARIOS.size() * 2)
+                    + (size == 4400 || size == 10000 || size == 20000 ? 3 : 0))
+        .sum();
   }
 
   private static String profileKey(int size, String scenario, String operation) {

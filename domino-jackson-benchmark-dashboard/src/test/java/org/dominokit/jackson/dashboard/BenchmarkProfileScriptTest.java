@@ -40,10 +40,10 @@ public class BenchmarkProfileScriptTest {
   private static final String JMH_CLASS =
       "org.dominokit.jackson.benchmarks.jvm.JacksonMapperBenchmark.";
   private static final String[] SCENARIOS = {
-    "numeric", "text-enum", "temporal", "containers", "nested", "mixed"
+    "numeric", "text-enum", "string-edge", "temporal", "containers", "nested", "mixed"
   };
   private static final String[] METHODS = {
-    "Numeric", "TextEnum", "Temporal", "Containers", "Nested", "Mixed"
+    "Numeric", "TextEnum", "StringEdge", "Temporal", "Containers", "Nested", "Mixed"
   };
   private static final String[] OPERATIONS = {"serialize", "deserialize"};
   private static final String[] METHOD_PREFIXES = {"write", "read"};
@@ -114,7 +114,7 @@ public class BenchmarkProfileScriptTest {
         javaCommands.stream()
             .filter(line -> line.contains("|-prof|" + JMH_PROFILER + "|"))
             .collect(Collectors.toList());
-    assertEquals(24, profiles.size());
+    assertEquals(28, profiles.size());
 
     List<String> expectedMarkers = new ArrayList<>();
     int expectedInvocation = 0;

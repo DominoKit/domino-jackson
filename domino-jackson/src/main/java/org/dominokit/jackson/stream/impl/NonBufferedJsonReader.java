@@ -678,6 +678,11 @@ public class NonBufferedJsonReader implements JsonReader {
   }
 
   private int peekNumber() {
+    int integer = peekInteger();
+    if (integer != PEEKED_NONE) {
+      return integer;
+    }
+
     long value = 0; // Negative to accommodate Long.MIN_VALUE more easily.
     boolean negative = false;
     boolean fitsInLong = true;
@@ -766,6 +771,55 @@ public class NonBufferedJsonReader implements JsonReader {
     } else {
       return PEEKED_NONE;
     }
+  }
+
+  private int peekInteger() {
+    int i = 0;
+    boolean negative = false;
+    if (pos < limit && in.charAt(pos) == '-') {
+      negative = true;
+      i++;
+    }
+
+    int numberStart = i;
+    int value = 0; // Negative to accommodate Integer.MIN_VALUE more easily.
+    int limitValue = negative ? Integer.MIN_VALUE : -Integer.MAX_VALUE;
+    int multiplyLimit = limitValue / 10;
+    boolean leadingZero = false;
+
+    while (pos + i < limit) {
+      char c = in.charAt(pos + i);
+      if (c < '0' || c > '9') {
+        break;
+      }
+
+      int digit = c - '0';
+      if (i == numberStart) {
+        leadingZero = digit == 0;
+        value = -digit;
+      } else {
+        if (leadingZero || value < multiplyLimit) {
+          return PEEKED_NONE;
+        }
+        value *= 10;
+        if (value < limitValue + digit) {
+          return PEEKED_NONE;
+        }
+        value -= digit;
+      }
+      i++;
+    }
+
+    if (i == numberStart) {
+      return PEEKED_NONE;
+    }
+    if (pos + i < limit && isLiteral(in.charAt(pos + i))) {
+      return PEEKED_NONE;
+    }
+
+    peekedLong = negative ? value : -value;
+    pos += i;
+    return peeked = PEEKED_LONG;
   }
 
   private boolean isLiteral(char c) {
@@ -1003,20 +1057,24 @@ public class NonBufferedJsonReader implements JsonReader {
    * @throws NumberFormatException if any unicode escape sequences are malformed.
    */
   private String nextQuotedValue(char quote) {
-    // Like nextNonWhitespace, this uses locals 'p' and 'l' to save inner-loop field access.
-    StringBuilder builder = new StringBuilder();
+    StringBuilder builder = null;
     int p = pos;
     /* the index of the first character not yet appended to the builder. */
     int start = p;
     while (p < limit) {
-      int c = in.charAt(p++);
-
+      char c = in.charAt(p++);
       if (c == quote) {
         pos = p;
+        if (builder == null) {
+          return in.substring(start, p - 1);
+        }
         builder.append(in.substring(start, p - 1));
         return builder.toString();
       } else if (c == '\\') {
         pos = p;
+        if (builder == null) {
+          builder = new StringBuilder();
+        }
         builder.append(in.substring(start, p - 1));
         builder.append(readEscapeCharacter());
         p = pos;
@@ -1026,7 +1084,6 @@ public class NonBufferedJsonReader implements JsonReader {
         lineStart = p;
       }
     }
-
     throw syntaxError("Unterminated string");
   }
 

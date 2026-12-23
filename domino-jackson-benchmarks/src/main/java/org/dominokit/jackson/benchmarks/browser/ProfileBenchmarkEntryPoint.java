@@ -22,6 +22,7 @@ import com.google.gwt.core.client.JavaScriptObject;
 import com.google.gwt.core.client.Scheduler;
 import com.google.gwt.dom.client.Document;
 import com.google.gwt.dom.client.Element;
+import com.google.gwt.json.client.JSONParser;
 import com.google.gwt.user.client.Window;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,11 +31,13 @@ import org.dominokit.jackson.ObjectMapper;
 import org.dominokit.jackson.benchmarks.browser.ProfileWorkloadPlan.ProfileWorkload;
 import org.dominokit.jackson.benchmarks.model.BenchmarkDataFactory;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_ContainerMapperImpl;
+import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_Issue67MapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_LargeMapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_NestedMapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_NumericMapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_TemporalMapperImpl;
 import org.dominokit.jackson.benchmarks.model.BenchmarkMappers_TextEnumMapperImpl;
+import org.dominokit.jackson.benchmarks.model.Issue67Results;
 
 /** Samples the two mapper operations separately in the diagnostic GWT build. */
 public final class ProfileBenchmarkEntryPoint implements EntryPoint {
@@ -47,7 +50,8 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
   private List<ProfileWorkload> workloads;
   private Element status;
   private int nextWorkload;
-  private PreparedScenario<?> prepared;
+  private PreparedWorkload prepared;
+  private String preparedWorkloadKey;
   private String fixtureError;
 
   @Override
@@ -86,6 +90,7 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
     }
     ProfileWorkload workload = workloads.get(nextWorkload++);
     boolean serialize = workload.getOperation().equals(ProfileWorkloadPlan.SERIALIZE);
+    String workloadKey = workload.getSize() + ":" + workload.getScenario();
     status.setInnerText(
         "Profiling "
             + workload.getOperation()
@@ -101,11 +106,12 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
 
     try {
       // Workloads are paired: prepare one fixture when each serialize/deserialize pair starts.
-      if (serialize) {
+      if (serialize || !workloadKey.equals(preparedWorkloadKey)) {
         prepared = null;
         fixtureError = null;
         try {
           prepared = prepare(workload);
+          preparedWorkloadKey = workloadKey;
         } catch (RuntimeException error) {
           fixtureError = "Could not prepare the GWT profiling fixture.";
         }
@@ -114,7 +120,7 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
         finish(workload, null, fixtureError);
         return;
       }
-      PreparedScenario<?> fixture = prepared;
+      PreparedWorkload fixture = prepared;
       Runnable operation = serialize ? fixture::serialize : fixture::deserialize;
       for (int i = 0; i < warmups; i++) {
         operation.run();
@@ -152,7 +158,7 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
     scheduleNext();
   }
 
-  private static PreparedScenario<?> prepare(ProfileWorkload workload) {
+  private static PreparedWorkload prepare(ProfileWorkload workload) {
     int size = workload.getSize();
     switch (workload.getScenario()) {
       case "numeric":
@@ -162,6 +168,10 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
       case "text-enum":
         return new PreparedScenario<>(
             BenchmarkDataFactory.textEnumBeans(size, 2),
+            BenchmarkMappers_TextEnumMapperImpl.INSTANCE);
+      case "string-edge":
+        return new PreparedScenario<>(
+            BenchmarkDataFactory.stringEdgeBeans(size, 7),
             BenchmarkMappers_TextEnumMapperImpl.INSTANCE);
       case "temporal":
         return new PreparedScenario<>(
@@ -177,6 +187,10 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
       case "mixed":
         return new PreparedScenario<>(
             BenchmarkDataFactory.mixedBeans(size, 6), BenchmarkMappers_LargeMapperImpl.INSTANCE);
+      case "issue-67-dataset":
+        return new Issue67PreparedScenario(BenchmarkDataFactory.issue67Results(size));
+      case "issue-67-jsonparser-tree-parse":
+        return new Issue67TreeParsePreparedScenario(BenchmarkDataFactory.issue67Results(size));
       default:
         throw new IllegalArgumentException("Unknown GWT profiling scenario");
     }
@@ -196,7 +210,10 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
       return sizes;
     }
     for (String part : value.split(",", -1)) {
-      if (!part.equals("1000") && !part.equals("10000")) {
+      if (!part.equals("1000")
+          && !part.equals("4400")
+          && !part.equals("10000")
+          && !part.equals("20000")) {
         return Collections.emptyList();
       }
       int size = Integer.parseInt(part);
@@ -208,7 +225,15 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
     return sizes;
   }
 
-  private static final class PreparedScenario<T> {
+  private interface PreparedWorkload {
+    void serialize();
+
+    void deserialize();
+
+    boolean validResult(boolean serialize);
+  }
+
+  private static final class PreparedScenario<T> implements PreparedWorkload {
     private final List<T> data;
     private final ObjectMapper<List<T>> mapper;
     private final String json;
@@ -221,18 +246,74 @@ public final class ProfileBenchmarkEntryPoint implements EntryPoint {
       json = mapper.write(data);
     }
 
-    private void serialize() {
+    @Override
+    public void serialize() {
       written = mapper.write(data);
     }
 
-    private void deserialize() {
+    @Override
+    public void deserialize() {
       decoded = mapper.read(json);
     }
 
-    private boolean validResult(boolean serialize) {
+    @Override
+    public boolean validResult(boolean serialize) {
       return serialize
           ? written != null && written.length() == json.length()
           : decoded != null && decoded.size() == data.size();
+    }
+  }
+
+  private static final class Issue67PreparedScenario implements PreparedWorkload {
+    private final Issue67Results data;
+    private final String json;
+    private String written;
+    private Issue67Results decoded;
+
+    private Issue67PreparedScenario(Issue67Results data) {
+      this.data = data;
+      json = BenchmarkMappers_Issue67MapperImpl.INSTANCE.write(data);
+    }
+
+    @Override
+    public void serialize() {
+      written = BenchmarkMappers_Issue67MapperImpl.INSTANCE.write(data);
+    }
+
+    @Override
+    public void deserialize() {
+      decoded = BenchmarkMappers_Issue67MapperImpl.INSTANCE.read(json);
+    }
+
+    @Override
+    public boolean validResult(boolean serialize) {
+      return serialize
+          ? written != null && written.length() == json.length()
+          : decoded != null && decoded.homes != null && decoded.homes.size() == data.homes.size();
+    }
+  }
+
+  private static final class Issue67TreeParsePreparedScenario implements PreparedWorkload {
+    private final String json;
+    private com.google.gwt.json.client.JSONValue parsed;
+
+    private Issue67TreeParsePreparedScenario(Issue67Results data) {
+      json = BenchmarkMappers_Issue67MapperImpl.INSTANCE.write(data);
+    }
+
+    @Override
+    public void serialize() {
+      throw new IllegalStateException("The JSONParser control only measures parsing");
+    }
+
+    @Override
+    public void deserialize() {
+      parsed = JSONParser.parseStrict(json);
+    }
+
+    @Override
+    public boolean validResult(boolean serialize) {
+      return !serialize && parsed != null;
     }
   }
 

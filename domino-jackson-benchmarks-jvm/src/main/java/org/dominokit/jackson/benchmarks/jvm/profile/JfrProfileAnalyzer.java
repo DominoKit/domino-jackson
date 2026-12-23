@@ -46,6 +46,7 @@ public final class JfrProfileAnalyzer {
       Map.of(
           "numeric", "Numeric",
           "text-enum", "TextEnum",
+          "string-edge", "StringEdge",
           "temporal", "Temporal",
           "containers", "Containers",
           "nested", "Nested",
