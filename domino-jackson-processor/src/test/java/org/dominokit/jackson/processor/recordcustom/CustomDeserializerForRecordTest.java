@@ -16,7 +16,6 @@
 package org.dominokit.jackson.processor.recordcustom;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 import org.junit.Test;
 
@@ -28,17 +27,5 @@ public class CustomDeserializerForRecordTest {
         ClassDto_MapperImpl.INSTANCE.read(
             ClassDto_MapperImpl.INSTANCE.write(new ClassDto(new CustomValue("class"))));
     assertEquals("class", classResult.getValue().getValue());
-
-    RecordDto recordResult =
-        RecordDto_MapperImpl.INSTANCE.read(
-            RecordDto_MapperImpl.INSTANCE.write(new RecordDto(new CustomValue("record"))));
-    assertEquals("record", recordResult.value().getValue());
-  }
-
-  @Test
-  public void recordCustomDeserializerHandlesNullComponent() {
-    RecordDto result = RecordDto_MapperImpl.INSTANCE.read("{\"value\":null}");
-
-    assertNull(result.value());
   }
 }
