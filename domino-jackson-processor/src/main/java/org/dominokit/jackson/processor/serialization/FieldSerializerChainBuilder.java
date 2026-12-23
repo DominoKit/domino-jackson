@@ -35,6 +35,7 @@ import org.dominokit.jackson.processor.TypeRegistry;
 import org.dominokit.jackson.ser.CollectionJsonSerializer;
 import org.dominokit.jackson.ser.EnumJsonSerializer;
 import org.dominokit.jackson.ser.IterableJsonSerializer;
+import org.dominokit.jackson.ser.OptionalJsonSerializer;
 import org.dominokit.jackson.ser.array.ArrayJsonSerializer;
 import org.dominokit.jackson.ser.array.dd.Array2dJsonSerializer;
 import org.dominokit.jackson.ser.map.MapJsonSerializer;
@@ -120,12 +121,35 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
       serializers.addLast(TypeRegistry.getCustomSerializer(typeMirror));
       return GET_INSTANCE;
     }
+    if (Type.isOptional(typeMirror)) {
+      serializers.addLast(TypeName.get(OptionalJsonSerializer.class));
+      return NEW_INSTANCE + getFieldSerializer(Type.optionalTypeArgument(typeMirror)) + ")";
+    }
+    if (Type.isOptionalInt(typeMirror)) {
+      serializers.addLast(
+          ClassName.get(OptionalJsonSerializer.class).nestedClass("OptionalIntJsonSerializer"));
+      return NEW_INSTANCE + getFieldSerializer(boxedType(Integer.class)) + ")";
+    }
+    if (Type.isOptionalLong(typeMirror)) {
+      serializers.addLast(
+          ClassName.get(OptionalJsonSerializer.class).nestedClass("OptionalLongJsonSerializer"));
+      return NEW_INSTANCE + getFieldSerializer(boxedType(Long.class)) + ")";
+    }
+    if (Type.isOptionalDouble(typeMirror)) {
+      serializers.addLast(
+          ClassName.get(OptionalJsonSerializer.class).nestedClass("OptionalDoubleJsonSerializer"));
+      return NEW_INSTANCE + getFieldSerializer(boxedType(Double.class)) + ")";
+    }
     if (Type.isCollection(typeMirror)) return getCollectionSerializer(typeMirror);
     if (Type.isIterable(typeMirror)) return getIterableSerializer(typeMirror);
     if (Type.isMap(typeMirror)) return getMapSerializer(typeMirror);
     if (Type.isArray(typeMirror)) return getArraySerializer(typeMirror);
     if (Type.isEnum(typeMirror)) return getEnumSerializer();
     return getBasicOrCustomSerializer(typeMirror);
+  }
+
+  private TypeMirror boxedType(Class<?> type) {
+    return ObjectMapperProcessor.elementUtils.getTypeElement(type.getCanonicalName()).asType();
   }
 
   private String getBasicOrCustomSerializer(TypeMirror typeMirror) {

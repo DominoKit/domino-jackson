@@ -29,6 +29,7 @@ import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.type.TypeMirror;
 import javax.tools.Diagnostic;
 import org.dominokit.jackson.deser.EnumJsonDeserializer;
+import org.dominokit.jackson.deser.OptionalJsonDeserializer;
 import org.dominokit.jackson.deser.array.ArrayJsonDeserializer;
 import org.dominokit.jackson.deser.array.dd.Array2dJsonDeserializer;
 import org.dominokit.jackson.deser.map.key.KeyDeserializer;
@@ -116,11 +117,36 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
       deserializers.addLast(TypeRegistry.getCustomDeserializer(typeMirror));
       return GET_INSTANCE;
     }
+    if (Type.isOptional(typeMirror)) {
+      deserializers.addLast(TypeName.get(OptionalJsonDeserializer.class));
+      return NEW_INSTANCE + getFieldDeserializer(Type.optionalTypeArgument(typeMirror)) + ")";
+    }
+    if (Type.isOptionalInt(typeMirror)) {
+      deserializers.addLast(
+          ClassName.get(OptionalJsonDeserializer.class).nestedClass("OptionalIntJsonDeserializer"));
+      return NEW_INSTANCE + getFieldDeserializer(boxedType(Integer.class)) + ")";
+    }
+    if (Type.isOptionalLong(typeMirror)) {
+      deserializers.addLast(
+          ClassName.get(OptionalJsonDeserializer.class)
+              .nestedClass("OptionalLongJsonDeserializer"));
+      return NEW_INSTANCE + getFieldDeserializer(boxedType(Long.class)) + ")";
+    }
+    if (Type.isOptionalDouble(typeMirror)) {
+      deserializers.addLast(
+          ClassName.get(OptionalJsonDeserializer.class)
+              .nestedClass("OptionalDoubleJsonDeserializer"));
+      return NEW_INSTANCE + getFieldDeserializer(boxedType(Double.class)) + ")";
+    }
     if (Type.isIterable(typeMirror)) return getIterableDeserializer(typeMirror);
     if (Type.isMap(typeMirror)) return getMapDeserializer(typeMirror);
     if (Type.isArray(typeMirror)) return getArrayDeserializer(typeMirror);
     if (Type.isEnum(typeMirror)) return getEnumDeserializer(typeMirror);
     return getBasicOrCustomDeserializer(typeMirror);
+  }
+
+  private TypeMirror boxedType(Class<?> type) {
+    return ObjectMapperProcessor.elementUtils.getTypeElement(type.getCanonicalName()).asType();
   }
 
   private String getBasicOrCustomDeserializer(TypeMirror typeMirror) {

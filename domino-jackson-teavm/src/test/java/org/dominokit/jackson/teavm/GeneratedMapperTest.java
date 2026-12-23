@@ -25,6 +25,10 @@ import static org.junit.Assert.assertTrue;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.dominokit.jackson.DefaultJsonDeserializationContext;
 import org.dominokit.jackson.DefaultJsonSerializationContext;
@@ -88,6 +92,33 @@ public class GeneratedMapperTest {
     assertEquals(7, copy.first.getId());
     assertEquals("child", copy.first.name);
     assertSame(copy.first, copy.again);
+  }
+
+  @Test
+  public void roundTripsOptionalValuesWithGeneratedMapper() {
+    TeaVMJackson.install();
+    OptionalSample sample = new OptionalSample();
+    sample.text = Optional.of("value");
+    sample.count = OptionalInt.of(0);
+    sample.total = OptionalLong.of(9000000000L);
+    sample.ratio = OptionalDouble.of(1.25);
+
+    OptionalSample_MapperImpl mapper = OptionalSample_MapperImpl.INSTANCE;
+    String json = mapper.write(sample);
+    assertEquals("{\"text\":\"value\",\"count\":0,\"total\":9000000000,\"ratio\":1.25}", json);
+
+    OptionalSample copy = mapper.read(json);
+    assertEquals(Optional.of("value"), copy.text);
+    assertEquals(OptionalInt.of(0), copy.count);
+    assertEquals(OptionalLong.of(9000000000L), copy.total);
+    assertEquals(OptionalDouble.of(1.25), copy.ratio);
+
+    OptionalSample empty =
+        mapper.read("{\"text\":null,\"count\":null,\"total\":null,\"ratio\":null}");
+    assertEquals(Optional.<String>empty(), empty.text);
+    assertEquals(OptionalInt.empty(), empty.count);
+    assertEquals(OptionalLong.empty(), empty.total);
+    assertEquals(OptionalDouble.empty(), empty.ratio);
   }
 
   @Test

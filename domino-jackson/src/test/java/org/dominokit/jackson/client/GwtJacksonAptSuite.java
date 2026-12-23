@@ -59,6 +59,7 @@ public class GwtJacksonAptSuite extends GWTTestSuite {
 
     suite.addTestSuite(CustomMapKeyCodecTest.class);
     suite.addTestSuite(JsonFilterRuntimeTest.class);
+    suite.addTestSuite(OptionalJsonCodecTest.class);
 
     // Stream - tests from gson
     suite.addTestSuite(DefaultJsonReaderTest.class);

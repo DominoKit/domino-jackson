@@ -651,10 +651,35 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
   private void buildAssignProperties(
       TypeMirror beanType, MethodSpec createMethod, MethodSpec.Builder builder) {
     for (ParameterDeserializerBuilder parameterBuilder : parameterBuilders) {
-      builder.addStatement(
-          "$T $L = null",
-          Type.wrapperType(parameterBuilder.getParameterType()),
-          parameterBuilder.getParameterName() + "Property");
+      TypeMirror parameterType = parameterBuilder.getParameterType();
+      String parameterVariable = parameterBuilder.getParameterName() + "Property";
+      if (Type.isOptional(parameterType)) {
+        builder.addStatement(
+            "$T $L = $T.empty()",
+            Type.wrapperType(parameterType),
+            parameterVariable,
+            java.util.Optional.class);
+      } else if (Type.isOptionalInt(parameterType)) {
+        builder.addStatement(
+            "$T $L = $T.empty()",
+            Type.wrapperType(parameterType),
+            parameterVariable,
+            java.util.OptionalInt.class);
+      } else if (Type.isOptionalLong(parameterType)) {
+        builder.addStatement(
+            "$T $L = $T.empty()",
+            Type.wrapperType(parameterType),
+            parameterVariable,
+            java.util.OptionalLong.class);
+      } else if (Type.isOptionalDouble(parameterType)) {
+        builder.addStatement(
+            "$T $L = $T.empty()",
+            Type.wrapperType(parameterType),
+            parameterVariable,
+            java.util.OptionalDouble.class);
+      } else {
+        builder.addStatement("$T $L = null", Type.wrapperType(parameterType), parameterVariable);
+      }
     }
     builder.beginControlFlow("while ($T.NAME == reader.peek())", JsonToken.class);
     builder.addStatement("String nextName = reader.nextName()");

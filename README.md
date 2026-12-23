@@ -229,6 +229,10 @@ Domino-jackson supports any composition of the following:
 
 - Primitives and boxed types, plus `String`.
 - Special types: `BigInteger`, `BigDecimal`, `Date`, `java.sql.Date`, `Time`, `Timestamp`, `Void`.
+- `Optional<T>`, `OptionalInt`, `OptionalLong`, and `OptionalDouble`. Present optionals use the
+  contained JSON value; empty optionals serialize as `null`, and JSON `null` deserializes to an empty
+  optional. `@JsonInclude(NON_ABSENT)` omits empty optionals. Missing mutable properties retain their
+  Java default, while missing `@JsonCreator` optional parameters default to empty.
 - Enums.
 - 1D and 2D arrays of primitives, boxed types, and special types.
 - Collections: `List`, `Set`, `Queue`, `Stack`, `Vector`, `SortedSet`, `Abstract*` collections, and common concrete types.

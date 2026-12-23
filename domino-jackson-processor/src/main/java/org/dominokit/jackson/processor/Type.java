@@ -178,6 +178,41 @@ public class Type {
     return !Type.isPrimitive(typeMirror) && isAssignableFrom(typeMirror, Iterable.class);
   }
 
+  /** Returns whether the type is {@link java.util.Optional}. */
+  public static boolean isOptional(TypeMirror typeMirror) {
+    return isType(typeMirror, "java.util.Optional");
+  }
+
+  /** Returns whether the type is {@link java.util.OptionalInt}. */
+  public static boolean isOptionalInt(TypeMirror typeMirror) {
+    return isType(typeMirror, "java.util.OptionalInt");
+  }
+
+  /** Returns whether the type is {@link java.util.OptionalLong}. */
+  public static boolean isOptionalLong(TypeMirror typeMirror) {
+    return isType(typeMirror, "java.util.OptionalLong");
+  }
+
+  /** Returns whether the type is {@link java.util.OptionalDouble}. */
+  public static boolean isOptionalDouble(TypeMirror typeMirror) {
+    return isType(typeMirror, "java.util.OptionalDouble");
+  }
+
+  /** Returns the contained type of an Optional, or Object for a raw Optional. */
+  public static TypeMirror optionalTypeArgument(TypeMirror typeMirror) {
+    if (typeMirror.getKind() == TypeKind.DECLARED) {
+      List<? extends TypeMirror> arguments = ((DeclaredType) typeMirror).getTypeArguments();
+      if (!arguments.isEmpty()) {
+        return arguments.get(0);
+      }
+    }
+    return objectType();
+  }
+
+  private static boolean isType(TypeMirror typeMirror, String typeName) {
+    return erasureIs(typeMirror, typeName);
+  }
+
   /**
    * isAssignableFrom. checks if a specific {@link TypeMirror} is assignable from a specific {@link
    * java.lang.Class}.
