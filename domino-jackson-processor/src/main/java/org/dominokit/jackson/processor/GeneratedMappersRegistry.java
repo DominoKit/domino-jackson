@@ -70,7 +70,7 @@ public class GeneratedMappersRegistry {
 
     @Override
     public int hashCode() {
-      return typeMirror.hashCode();
+      return MoreTypes.equivalence().hash(typeMirror);
     }
   }
 }
