@@ -234,7 +234,7 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
   private MethodSpec buildInitExternalTypePropertyDeserializers() {
     List<Map.Entry<Element, TypeMirror>> externalProperties =
         orderedFields().entrySet().stream()
-            .filter(entry -> isEligibleForSerializationDeserialization(entry.getKey()))
+            .filter(entry -> isEligibleForDeserialization(entry.getKey()))
             .filter(
                 entry ->
                     Type.getExternalPropertySubTypes(entry.getKey(), entry.getValue()).getInclude()
@@ -460,7 +460,11 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
 
     final List<Element> ignoredFields =
         typeElement.getEnclosedElements().stream()
-            .filter(e -> ElementKind.FIELD.equals(e.getKind()) && isNotStatic(e) && isIgnored(e))
+            .filter(
+                e ->
+                    ElementKind.FIELD.equals(e.getKind())
+                        && isNotStatic(e)
+                        && isIgnoredForDeserialization(e))
             .collect(Collectors.toList());
 
     ignoredFields.addAll(getIgnoredFields((TypeElement) typeUtils.asElement(superclass)));
@@ -726,7 +730,7 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
                 JacksonContextProvider.class);
 
     orderedFields().entrySet().stream()
-        .filter(entry -> isEligibleForSerializationDeserialization(entry.getKey()))
+        .filter(entry -> isEligibleForDeserialization(entry.getKey()))
         .forEach(
             entry ->
                 builder.addStatement(

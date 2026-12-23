@@ -19,6 +19,7 @@ import static java.util.Objects.nonNull;
 import static org.dominokit.jackson.processor.ObjectMapperProcessor.typeUtils;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.annotation.JsonTypeInfo.As;
 import com.squareup.javapoet.*;
@@ -289,7 +290,7 @@ public abstract class AbstractJsonMapperGenerator {
    * true
    *
    * @param field {@link javax.lang.model.element.Element} object
-   * @return boolean true only if {@link JsonIgnore} present and its value is true
+   * @return boolean true only if {@link JsonIgnore} is present and its value is true
    */
   protected boolean isIgnored(Element field) {
     JsonIgnore annotation = field.getAnnotation(JsonIgnore.class);
@@ -302,10 +303,37 @@ public abstract class AbstractJsonMapperGenerator {
    * <p>Check if given field is not static and is not ignored.
    *
    * @param field {@link javax.lang.model.element.Element} object
-   * @return boolean true only if {@link JsonIgnore} present and its value is true
+   * @return boolean true only if the field is non-static and not ignored
    */
   protected boolean isEligibleForSerializationDeserialization(Element field) {
     return isNotStatic(field) && !isIgnored(field);
+  }
+
+  /** Returns whether a field should be emitted by the generated serializer. */
+  protected boolean isEligibleForSerialization(Element field) {
+    if (!isEligibleForSerializationDeserialization(field)) {
+      return false;
+    }
+    JsonProperty property = field.getAnnotation(JsonProperty.class);
+    return null == property || property.access() != JsonProperty.Access.WRITE_ONLY;
+  }
+
+  /** Returns whether a field should be accepted by the generated deserializer. */
+  protected boolean isEligibleForDeserialization(Element field) {
+    if (!isEligibleForSerializationDeserialization(field)) {
+      return false;
+    }
+    JsonProperty property = field.getAnnotation(JsonProperty.class);
+    return null == property || property.access() != JsonProperty.Access.READ_ONLY;
+  }
+
+  /** Returns whether an input property should be silently ignored. */
+  protected boolean isIgnoredForDeserialization(Element field) {
+    if (isIgnored(field)) {
+      return true;
+    }
+    JsonProperty property = field.getAnnotation(JsonProperty.class);
+    return null != property && property.access() == JsonProperty.Access.READ_ONLY;
   }
 
   /**

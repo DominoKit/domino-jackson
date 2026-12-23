@@ -125,6 +125,28 @@ public class GeneratedMapperTest {
     assertEquals("{\"name\":\"Ada\"}", json);
   }
 
+  @Test
+  public void appliesJsonPropertyAccessThroughGeneratedMapper() {
+    TeaVMJackson.install();
+    JsonPropertyAccessTeaVMSample sample = new JsonPropertyAccessTeaVMSample();
+    sample.automatic = "auto";
+    sample.readOnly = "out";
+    sample.writeOnly = "secret";
+    sample.readWrite = "both";
+
+    String json = JsonPropertyAccessTeaVMSample_MapperImpl.INSTANCE.write(sample);
+    assertEquals("{\"automatic\":\"auto\",\"readOnly\":\"out\",\"readWrite\":\"both\"}", json);
+
+    JsonPropertyAccessTeaVMSample copy =
+        JsonPropertyAccessTeaVMSample_MapperImpl.INSTANCE.read(
+            "{\"automatic\":\"auto\",\"readOnly\":\"in\",\"writeOnly\":\"secret\","
+                + "\"readWrite\":\"both\"}");
+    assertEquals("auto", copy.automatic);
+    assertNull(copy.readOnly);
+    assertEquals("secret", copy.writeOnly);
+    assertEquals("both", copy.readWrite);
+  }
+
   private static final class RequiredNameDeserializer
       extends AbstractBeanJsonDeserializer<Sample.Child> {
     @Override
