@@ -1,0 +1,47 @@
+<!--
+
+    Copyright © 2019 Dominokit
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Domino Jackson GWT benchmark</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; margin: 1rem; color: #14263a; }
+    h1 { font-size: 1.35rem; }
+    table { border-collapse: collapse; margin-block: .75rem; }
+    th, td { border: 1px solid #c9d6e0; padding: .35rem .55rem; }
+    thead { background: #eef3f7; }
+    button { font: inherit; }
+  </style>
+</head>
+<body>
+  <h1 id="benchmark-title">Domino Jackson GWT benchmark</h1>
+  <div id="report" role="region" aria-labelledby="benchmark-title">Loading benchmark…</div>
+  <script>
+    // Compiled GWT code runs inside an internal frame. Relay from this entry page
+    // so postMessage identifies the frame the dashboard actually created.
+    if (window.parent !== window) {
+      window.addEventListener("domino-benchmark-report", event => {
+        window.parent.postMessage(event.detail, window.location.origin);
+      });
+    }
+  </script>
+  <script src="benchmark/benchmark.nocache.js"></script>
+</body>
+</html>

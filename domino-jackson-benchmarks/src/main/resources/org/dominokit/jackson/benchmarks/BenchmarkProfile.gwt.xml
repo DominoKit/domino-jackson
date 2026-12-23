@@ -1,0 +1,10 @@
+<module rename-to="benchmark_profile">
+  <inherits name="com.google.gwt.user.User"/>
+  <inherits name="com.google.gwt.json.JSON"/>
+  <inherits name="org.dominokit.jackson.Jackson"/>
+  <source path="model"/>
+  <source path="browser"/>
+  <set-property name="user.agent" value="safari"/>
+  <add-linker name="sso"/>
+  <entry-point class="org.dominokit.jackson.benchmarks.browser.ProfileBenchmarkEntryPoint"/>
+</module>

@@ -15,8 +15,6 @@
  */
 package org.dominokit.jackson.stream.impl;
 
-import elemental2.core.JsArray;
-import elemental2.core.JsNumber;
 import org.dominokit.jackson.stream.Stack;
 
 /**
@@ -25,60 +23,71 @@ import org.dominokit.jackson.stream.Stack;
  */
 public class JsIntegerStack implements Stack<Integer> {
 
-  private JsArray<JsNumber> stack = new JsArray<>();
+  private static final int INITIAL_CAPACITY = 8;
 
-  private Integer getAt(int index) {
-    return new Double(get(index).valueOf()).intValue();
-  }
-
-  private JsNumber get(int index) {
-    JsArray<JsNumber> slice = stack.slice();
-    JsNumber[] jsNumbers = slice.asArray(new JsNumber[slice.length]);
-    return jsNumbers[index];
-  }
+  private int[] stack = new int[INITIAL_CAPACITY];
+  private int size;
 
   /** {@inheritDoc} */
   @Override
   public Integer pop() {
-    Integer value = getAt(stack.length - 1);
-    stack.pop();
-    return value;
+    return stack[--size];
   }
 
   /** {@inheritDoc} */
   @Override
   public void push(Integer value) {
-    stack.push(new JsNumber(value));
+    ensureCapacity(size + 1);
+    stack[size++] = value;
   }
 
   /** {@inheritDoc} */
   @Override
   public void replaceTop(Integer newTop) {
-    stack.pop();
-    stack.push(new JsNumber(newTop));
+    if (size == 0) {
+      push(newTop);
+    } else {
+      stack[size - 1] = newTop;
+    }
   }
 
   /** {@inheritDoc} */
   @Override
   public void insertFirst(Integer value) {
-    stack.unshift(new JsNumber(value));
+    ensureCapacity(size + 1);
+    for (int i = size; i > 0; i--) {
+      stack[i] = stack[i - 1];
+    }
+    stack[0] = value;
+    size++;
   }
 
   /** {@inheritDoc} */
   @Override
   public Integer peek() {
-    return getAt(stack.length - 1);
+    return stack[size - 1];
   }
 
   /** {@inheritDoc} */
   @Override
   public int size() {
-    return stack.length;
+    return size;
   }
 
   /** {@inheritDoc} */
   @Override
   public void clear() {
-    stack = new JsArray<>();
+    size = 0;
+  }
+
+  private void ensureCapacity(int capacity) {
+    if (capacity <= stack.length) {
+      return;
+    }
+    int[] grown = new int[Math.max(capacity, stack.length * 2)];
+    for (int i = 0; i < size; i++) {
+      grown[i] = stack[i];
+    }
+    stack = grown;
   }
 }

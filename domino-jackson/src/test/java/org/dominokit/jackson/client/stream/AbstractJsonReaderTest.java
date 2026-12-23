@@ -244,6 +244,87 @@ public abstract class AbstractJsonReaderTest extends JacksonTestCase {
     assertEquals(JsonToken.END_DOCUMENT, reader.peek());
   }
 
+  public void testQuotedStringFastAndEscapedValuesCanBeReadBackToBack() {
+    String plainName = "plain-name-without-escapes";
+    String plainValue = "plain value with punctuation : , { } [ ] and unicode \u20ac";
+    String json =
+        "{\""
+            + plainName
+            + "\":\""
+            + plainValue
+            + "\",\"escaped\\\"name\":\"before\\n\\u20ac\\\"after\",\"tail\":\"plain again\"}";
+
+    JsonReader reader = newJsonReader(json);
+    reader.beginObject();
+    assertEquals(plainName, reader.nextName());
+    assertEquals(plainValue, reader.nextString());
+    assertEquals("escaped\"name", reader.nextName());
+    assertEquals("before\n\u20ac\"after", reader.nextString());
+    assertEquals("tail", reader.nextName());
+    assertEquals("plain again", reader.nextString());
+    reader.endObject();
+    assertEquals(JsonToken.END_DOCUMENT, reader.peek());
+  }
+
+  public void testQuotedStringDecodesEscapeBoundariesAndUnicodePairs() {
+    JsonReader reader =
+        newJsonReader(
+            "[\"quote: \\\" slash: \\\\ newline: \\n tab: \\t snow: \\u2603 rocket: \\uD83D\\uDE80\"]");
+    reader.beginArray();
+    assertEquals(
+        "quote: \" slash: \\ newline: \n tab: \t snow: \u2603 rocket: \uD83D\uDE80",
+        reader.nextString());
+    reader.endArray();
+    assertEquals(JsonToken.END_DOCUMENT, reader.peek());
+  }
+
+  public void testManyAdjacentQuotedStringsWithEscapesRemainDistinct() {
+    JsonReader reader =
+        newJsonReader(
+            "[\"first\",\"escaped \\\" quote\",\"backslash \\\\ end\",\"line\\nfeed\",\"last\"]");
+    reader.beginArray();
+    assertEquals("first", reader.nextString());
+    assertEquals("escaped \" quote", reader.nextString());
+    assertEquals("backslash \\ end", reader.nextString());
+    assertEquals("line\nfeed", reader.nextString());
+    assertEquals("last", reader.nextString());
+    reader.endArray();
+    assertEquals(JsonToken.END_DOCUMENT, reader.peek());
+  }
+
+  public void testQuotedStringLongPlainSegmentsAroundMultipleEscapes() {
+    String first = repeat('a', 2048);
+    String second = repeat('b', 2048);
+    String json = "[\"" + first + "\\t" + second + "\\\\end\"]";
+
+    JsonReader reader = newJsonReader(json);
+    reader.beginArray();
+    assertEquals(first + "\t" + second + "\\end", reader.nextString());
+    reader.endArray();
+    assertEquals(JsonToken.END_DOCUMENT, reader.peek());
+  }
+
+  public void testQuotedStringPreservesRawNewlinesAndLinePosition() {
+    JsonReader reader = newJsonReader("[\"first\nsecond\",\"tail\"]");
+    reader.beginArray();
+    assertEquals("first\nsecond", reader.nextString());
+    assertEquals(2, reader.getLineNumber());
+    assertEquals("tail", reader.nextString());
+    reader.endArray();
+    assertEquals(JsonToken.END_DOCUMENT, reader.peek());
+  }
+
+  public void testUnterminatedQuotedStringAfterRawNewlineReportsUpdatedLine() {
+    JsonReader reader = newJsonReader("[\"first\nsecond");
+    reader.beginArray();
+    try {
+      reader.nextString();
+      fail();
+    } catch (JsonDeserializationException expected) {
+      assertTrue(expected.getMessage().contains("line 2"));
+    }
+  }
+
   public void testUnescapingInvalidCharacters() {
     String json = "[\"\\u000g\"]";
     JsonReader reader = newJsonReader(json);
@@ -283,6 +364,43 @@ public abstract class AbstractJsonReaderTest extends JacksonTestCase {
     assertEquals(1.0, reader.nextDouble());
     assertEquals(1, reader.nextInt());
     assertEquals(1L, reader.nextLong());
+  }
+
+  public void testIntegerFastPathBoundariesAndFallbackNumbers() {
+    JsonReader reader =
+        newJsonReader("[0,-0,1,-1,2147483647,-2147483648,2147483648,-2147483649,1.25,1e2]");
+    reader.beginArray();
+    assertEquals(0L, reader.nextLong());
+    assertEquals(0L, reader.nextLong());
+    assertEquals(1L, reader.nextLong());
+    assertEquals(-1L, reader.nextLong());
+    assertEquals(2147483647L, reader.nextLong());
+    assertEquals(-2147483648L, reader.nextLong());
+    assertEquals(2147483648L, reader.nextLong());
+    assertEquals(-2147483649L, reader.nextLong());
+    assertEquals(1.25, reader.nextDouble());
+    assertEquals(100.0, reader.nextDouble());
+    reader.endArray();
+    assertEquals(JsonToken.END_DOCUMENT, reader.peek());
+  }
+
+  public void testManyPlainStringsAreReadFromOneLargeInput() {
+    StringBuilder json = new StringBuilder("[");
+    for (int i = 0; i < 2048; i++) {
+      if (i > 0) {
+        json.append(',');
+      }
+      json.append("\"value-").append(i).append("\"");
+    }
+    json.append(']');
+
+    JsonReader reader = newJsonReader(json.toString());
+    reader.beginArray();
+    for (int i = 0; i < 2048; i++) {
+      assertEquals("value-" + i, reader.nextString());
+    }
+    reader.endArray();
+    assertEquals(JsonToken.END_DOCUMENT, reader.peek());
   }
 
   public void testDoubles() {

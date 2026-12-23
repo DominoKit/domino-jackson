@@ -50,6 +50,7 @@ import org.dominokit.jackson.client.ser.number.*;
 import org.dominokit.jackson.client.stream.impl.DefaultJsonReaderTest;
 import org.dominokit.jackson.client.stream.impl.DefaultJsonWriterTest;
 import org.dominokit.jackson.client.stream.impl.FastJsonWriterTest;
+import org.dominokit.jackson.client.stream.impl.JsIntegerStackTest;
 import org.dominokit.jackson.client.stream.impl.NonBufferedJsonReaderTest;
 
 public class GwtJacksonAptSuite extends GWTTestSuite {
@@ -64,6 +65,7 @@ public class GwtJacksonAptSuite extends GWTTestSuite {
     suite.addTestSuite(NonBufferedJsonReaderTest.class);
     suite.addTestSuite(DefaultJsonWriterTest.class);
     suite.addTestSuite(FastJsonWriterTest.class);
+    suite.addTestSuite(JsIntegerStackTest.class);
 
     // Default json serializers
     suite.addTestSuite(ArrayJsonSerializerTest.class);
