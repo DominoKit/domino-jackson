@@ -382,6 +382,8 @@ public class PersonCustomMappersLoader implements CustomMappersLoader {
 
 Fields declared in superclasses are included during serialization/deserialization. The inheritance tree can be as deep as needed as long as concrete types are resolvable by the processor.
 
+Fields declared by `java.lang.Throwable` are excluded when mapping custom exception classes. This avoids mapping JVM-managed state such as causes, stack traces, and internal backtrace data. Put application data on the custom exception itself and provide public setters for values that must be deserialized; the inherited `Throwable` detail message is not mapped automatically.
+
 ## Polymorphism
 
 Domino-jackson supports polymorphic hierarchies using `@JsonTypeInfo` and `@JsonSubTypes` with these limitations:

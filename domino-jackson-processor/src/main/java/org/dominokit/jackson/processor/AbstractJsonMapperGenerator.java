@@ -176,6 +176,13 @@ public abstract class AbstractJsonMapperGenerator {
 
   private Map<Element, TypeMirror> getOrderedFields(DeclaredType enclosingType) {
     TypeElement enclosingElement = ((TypeElement) enclosingType.asElement());
+    // Throwable's fields are JVM-managed implementation state (cause, stack trace, backtrace,
+    // suppressed exceptions), not ordinary bean properties. Processing them can also trigger
+    // mapper generation for java.lang.Object and inaccessible JDK implementation types.
+    if ("java.lang.Throwable".contentEquals(enclosingElement.getQualifiedName())) {
+      return new HashMap<>();
+    }
+
     TypeMirror superclass = enclosingElement.getSuperclass();
     if (superclass.getKind().equals(TypeKind.NONE)) {
       return new HashMap<>();
