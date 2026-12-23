@@ -357,36 +357,34 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
 
   public Optional<ExecutableElement> getRecordCanonicalConstructor() {
     TypeElement typeElement = (TypeElement) typeUtils.asElement(beanType);
-    // Get all fields declared in the class itself (assuming these are the record components)
-    List<VariableElement> recordFields =
-        ElementFilter.fieldsIn(typeElement.getEnclosedElements()).stream()
-            .filter(
-                field ->
-                    field.getModifiers().contains(Modifier.FINAL)
-                        && !field.getModifiers().contains(Modifier.STATIC))
+    // Record components are exposed in declaration order. Backing fields may be returned in a
+    // different order by the compiler (for example, ECJ orders them by name).
+    List<Element> recordComponents =
+        typeElement.getEnclosedElements().stream()
+            .filter(element -> "RECORD_COMPONENT".equals(element.getKind().name()))
             .collect(Collectors.toList());
 
-    // Find a constructor whose parameters match the record fields
+    // Find the constructor whose parameter types match the components in declaration order.
     for (ExecutableElement constructor :
         ElementFilter.constructorsIn(typeElement.getEnclosedElements())) {
       List<? extends VariableElement> parameters = constructor.getParameters();
 
-      if (parameters.size() == recordFields.size()) {
+      if (parameters.size() == recordComponents.size()) {
         boolean matches = true;
 
-        // Check if parameter types match field types in order
+        // Check if parameter types match record component types in order.
         for (int i = 0; i < parameters.size(); i++) {
-          if (!typeUtils.isSameType(parameters.get(i).asType(), recordFields.get(i).asType())) {
+          if (!typeUtils.isSameType(parameters.get(i).asType(), recordComponents.get(i).asType())) {
             matches = false;
             break;
           }
         }
         if (matches) {
-          return Optional.of(constructor); // Canonical constructor found
+          return Optional.of(constructor);
         }
       }
     }
-    return Optional.empty(); // Canonical constructor not found
+    return Optional.empty();
   }
 
   private boolean isUseBuilder() {
@@ -490,7 +488,14 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
       if (jsonCreator) {
         creator = getCreator();
       } else {
-        creator = getRecordCanonicalConstructor().get();
+        creator =
+            getRecordCanonicalConstructor()
+                .orElseThrow(
+                    () ->
+                        new JsonDeserializationException(
+                            "Could not find canonical constructor for record "
+                                + ((TypeElement) typeUtils.asElement(beanType))
+                                    .getQualifiedName()));
       }
       List<? extends VariableElement> parameterTypes = creator.getParameters();
       if (isDelegatingJsonCreator() && parameterTypes.size() != 1) {

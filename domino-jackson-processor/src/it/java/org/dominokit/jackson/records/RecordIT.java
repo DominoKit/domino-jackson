@@ -61,4 +61,14 @@ public class RecordIT {
     Assert.assertEquals(new Point(20, 30), rectangle.b());
     Assert.assertEquals(new Rectangle(new Point(10, 20), new Point(20, 30)), rectangle);
   }
+
+  @Test
+  public void recordWithNonAlphabeticalComponentsAndOverloadedConstructorTest() {
+    FieldOrderRecord expected = new FieldOrderRecord("item", 12, 42L, true);
+
+    String json = FieldOrderRecord_MapperImpl.INSTANCE.write(expected);
+    FieldOrderRecord actual = FieldOrderRecord_MapperImpl.INSTANCE.read(json);
+
+    Assert.assertEquals(expected, actual);
+  }
 }
