@@ -25,7 +25,7 @@ import java.nio.file.Path;
 import org.eclipse.jdt.core.compiler.batch.BatchCompiler;
 import org.junit.Test;
 
-public class RecordCanonicalConstructorEcjTest {
+public class RecordCanonicalConstructorEcjIT {
 
   @Test
   public void findsCanonicalConstructorWhenEcjReordersRecordFields() throws Exception {
