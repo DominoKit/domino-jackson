@@ -190,6 +190,35 @@ method-only `@JsonProperty(access = ...)` declarations use separate processor pa
 covered by this support. `READ_WRITE` uses Domino's existing generated field/getter/setter access;
 it does not add runtime reflection to reach otherwise inaccessible members.
 
+### Properties from getters and setters
+
+By default, properties come from fields only. Jackson also builds them from accessors, so a
+model shared with a Jackson server can expose data that the generated mappers never see, for
+example values kept in a holder object behind delegating getters and setters. To follow Jackson
+here, pass this option to the annotation processor:
+
+```xml
+<compilerArgs>
+    <arg>-Adomino.jackson.accessorProperties=true</arg>
+</compilerArgs>
+```
+
+With the option:
+
+- A public getter (`getX()`, or `isX()` returning `boolean`) or a public setter (`setX(value)`,
+  any return type) without a matching field defines a property. It is serialized when there is a
+  getter, and deserialized when there is a setter. A property with a getter only is ignored on
+  input, so a bean can read back the JSON written for it.
+- Names follow Jackson: `getURLValue()` gives `urlvalue`, and `@JsonProperty("name")` on either
+  accessor renames the property.
+- `@JsonIgnore` on a field, its getter or its setter (overridden methods included) ignores the
+  whole property, unless another of them has an explicit `@JsonProperty`.
+- Overloaded setters resolve to the one taking the getter type. Other conflicts are reported as
+  warnings, and the property is then not deserialized.
+
+Fields keep their current behavior. Annotations other than `@JsonProperty` and `@JsonIgnore` are
+read from the getter only (from the setter when there is no getter).
+
 ### Runtime property filters
 
 Annotate a mapper target type with Jackson's standard `@JsonFilter` and register the matching
