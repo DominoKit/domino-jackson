@@ -58,6 +58,7 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
   private final TypeMirror beanType;
   private Element property;
   private boolean propertyKeyCodecConsumed;
+  private boolean propertyContentCodecConsumed;
 
   /**
    * Constructor for FieldSerializerChainBuilder.
@@ -95,7 +96,81 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
           "@JsonSerialize(keyUsing = ...) can only be applied to a Map property",
           field);
     }
+    Optional<TypeMirror> contentUsing =
+        Type.getClassValueFromAnnotation(field, JsonSerialize.class, "contentUsing");
+    if (contentUsing.isPresent() && !isContainer(Type.removeOuterWildCards(fieldType))) {
+      // Jackson silently ignores it there: most likely `using` was meant
+      ObjectMapperProcessor.messager.printMessage(
+          Diagnostic.Kind.ERROR,
+          "@JsonSerialize(contentUsing = ...) can only be applied to a collection, array or Map"
+              + " property; did you mean using = ...?",
+          field);
+    }
+    Optional<TypeMirror> using =
+        Type.getClassValueFromAnnotation(field, JsonSerialize.class, "using");
+    if (using.isPresent()) {
+      String usingSerializer = getUsingSerializer(using.get(), "using");
+      if (usingSerializer != null) {
+        return builder.add(usingSerializer, asClassesArray()).build();
+      }
+    }
     return builder.add(getFieldSerializer(fieldType), asClassesArray()).build();
+  }
+
+  private static boolean isContainer(TypeMirror typeMirror) {
+    return Type.isCollection(typeMirror)
+        || Type.isIterable(typeMirror)
+        || Type.isMap(typeMirror)
+        || (Type.isArray(typeMirror) && !Type.isPrimitiveArray(typeMirror));
+  }
+
+  /**
+   * Resolves the serializer named by {@code @JsonSerialize(using | contentUsing = ...)}.
+   *
+   * <p>The named class is a Jackson databind serializer (the model is shared with a server that
+   * uses Jackson), so it cannot run here. The Domino serializer used instead is the one registered
+   * for that class with {@code @CustomSerializer(ServerSerializer.class)}. When none is registered,
+   * the annotation is ignored with a warning and the default serializer of the property type is
+   * used.
+   *
+   * @return the code template, or {@code null} to fall back to the default serializer
+   */
+  private String getUsingSerializer(TypeMirror serializerType, String attribute) {
+    if (TypeRegistry.containsSerializer(Type.stringifyTypeWithPackage(serializerType))) {
+      serializers.addLast(TypeRegistry.getCustomSerializer(serializerType));
+      return GET_INSTANCE;
+    }
+    // The property often comes from a class file, where javac shows no position: name it in text
+    ObjectMapperProcessor.messager.printMessage(
+        Diagnostic.Kind.WARNING,
+        beanType
+            + "."
+            + property.getSimpleName()
+            + ": @JsonSerialize("
+            + attribute
+            + " = "
+            + serializerType
+            + ") is ignored: no Domino serializer is registered with @CustomSerializer("
+            + serializerType
+            + ".class)",
+        property);
+    return null;
+  }
+
+  /** Element serializer of a container property, honoring {@code contentUsing} once. */
+  private String getContentSerializer(TypeMirror elementType) {
+    if (property != null && !propertyContentCodecConsumed) {
+      propertyContentCodecConsumed = true;
+      Optional<TypeMirror> contentUsing =
+          Type.getClassValueFromAnnotation(property, JsonSerialize.class, "contentUsing");
+      if (contentUsing.isPresent()) {
+        String contentSerializer = getUsingSerializer(contentUsing.get(), "contentUsing");
+        if (contentSerializer != null) {
+          return contentSerializer;
+        }
+      }
+    }
+    return getFieldSerializer(elementType);
   }
 
   private TypeMirror elementType(Element element) {
@@ -208,7 +283,7 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
     return NEW_INSTANCE
         + getKeySerializer(typeMirror, Type.keyType(typeMirror))
         + ", "
-        + getFieldSerializer(Type.valueType(typeMirror))
+        + getContentSerializer(Type.valueType(typeMirror))
         + ")";
   }
 
@@ -264,12 +339,12 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
 
   private String getCollectionSerializer(TypeMirror typeMirror) {
     serializers.addLast(TypeName.get(CollectionJsonSerializer.class));
-    return NEW_INSTANCE + getFieldSerializer(Type.elementType(typeMirror)) + ")";
+    return NEW_INSTANCE + getContentSerializer(Type.elementType(typeMirror)) + ")";
   }
 
   private String getIterableSerializer(TypeMirror typeMirror) {
     serializers.addLast(TypeName.get(IterableJsonSerializer.class));
-    return NEW_INSTANCE + getFieldSerializer(Type.elementType(typeMirror)) + ")";
+    return NEW_INSTANCE + getContentSerializer(Type.elementType(typeMirror)) + ")";
   }
 
   private String getArraySerializer(TypeMirror typeMirror) {
@@ -277,10 +352,10 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
       return getBasicSerializer(typeMirror);
     } else if (Type.is2dArray(typeMirror)) {
       serializers.addLast(TypeName.get(Array2dJsonSerializer.class));
-      return NEW_INSTANCE + getFieldSerializer(Type.deepArrayComponentType(typeMirror)) + ")";
+      return NEW_INSTANCE + getContentSerializer(Type.deepArrayComponentType(typeMirror)) + ")";
     } else {
       serializers.addLast(TypeName.get(ArrayJsonSerializer.class));
-      return NEW_INSTANCE + getFieldSerializer(Type.arrayComponentType(typeMirror)) + ")";
+      return NEW_INSTANCE + getContentSerializer(Type.arrayComponentType(typeMirror)) + ")";
     }
   }
 }
