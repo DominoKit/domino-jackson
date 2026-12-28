@@ -413,8 +413,9 @@ public class Policy {
 }
 ```
 
-This also holds when `as` names the property type itself. A type with a serializer registered with
-`@CustomSerializer` is written with that serializer. `as` naming a type that is not a supertype or a
+This also holds when `as` names the property type itself. If the `as` type has a serializer
+registered with `@CustomSerializer`, the property is written with that serializer, as Jackson
+writes it with a serializer registered for the `as` type. `as` naming a type that is not a supertype or a
 subtype of the property type is an error; naming a type that is not a bean (a collection, a map, an
 array, an enum, a basic type) is reported as a warning and ignored. `contentAs` and `keyAs` are not
 supported.
