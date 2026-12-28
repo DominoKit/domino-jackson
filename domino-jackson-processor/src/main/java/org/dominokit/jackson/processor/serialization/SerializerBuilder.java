@@ -23,6 +23,7 @@ import com.squareup.javapoet.*;
 import java.beans.Introspector;
 import java.util.Optional;
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
@@ -34,6 +35,8 @@ import org.dominokit.jackson.JsonSerializationContext;
 import org.dominokit.jackson.JsonSerializer;
 import org.dominokit.jackson.JsonSerializerParameters;
 import org.dominokit.jackson.processor.AbstractJsonMapperGenerator;
+import org.dominokit.jackson.processor.AccessorProperties;
+import org.dominokit.jackson.processor.AccessorProperties.AccessorProperty;
 import org.dominokit.jackson.processor.AccessorsFilter;
 import org.dominokit.jackson.processor.ObjectMapperProcessor;
 import org.dominokit.jackson.processor.SubTypesInfo;
@@ -229,7 +232,20 @@ class SerializerBuilder extends AccessorsFilter {
     return false;
   }
 
+  @Override
+  protected String getPropertyName(Element field) {
+    return AccessorProperties.find(beanType, field)
+        .map(AccessorProperty::getName)
+        .orElseGet(() -> super.getPropertyName(field));
+  }
+
   AbstractJsonMapperGenerator.AccessorInfo getterInfo() {
+    // A property without a field is serialized only through its getter.
+    Optional<ExecutableElement> accessorGetter =
+        AccessorProperties.find(beanType, field).flatMap(AccessorProperty::getGetter);
+    if (accessorGetter.isPresent()) {
+      return new AbstractJsonMapperGenerator.AccessorInfo(accessorGetter);
+    }
     Optional<AbstractJsonMapperGenerator.AccessorInfo> accessor;
     if (Type.isRecord(beanType)) {
       accessor =

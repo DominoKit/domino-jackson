@@ -28,6 +28,7 @@ import com.squareup.javapoet.TypeSpec;
 import java.beans.Introspector;
 import java.util.Optional;
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Types;
@@ -40,6 +41,8 @@ import org.dominokit.jackson.deser.bean.ExternalTypeBeanPropertyDeserializer;
 import org.dominokit.jackson.deser.bean.ExternalTypeDeserializationInfo;
 import org.dominokit.jackson.deser.bean.SubtypeDeserializer.BeanSubtypeDeserializer;
 import org.dominokit.jackson.processor.AbstractJsonMapperGenerator.AccessorInfo;
+import org.dominokit.jackson.processor.AccessorProperties;
+import org.dominokit.jackson.processor.AccessorProperties.AccessorProperty;
 import org.dominokit.jackson.processor.AccessorsFilter;
 import org.dominokit.jackson.processor.ObjectMapperProcessor;
 import org.dominokit.jackson.processor.SubTypesInfo;
@@ -155,6 +158,10 @@ class DeserializerBuilder extends AccessorsFilter {
   }
 
   private String getPropertyName() {
+    Optional<AccessorProperty> accessorProperty = AccessorProperties.find(beanType, field);
+    if (accessorProperty.isPresent()) {
+      return accessorProperty.get().getName();
+    }
     com.fasterxml.jackson.annotation.JsonProperty annotation =
         field.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
     return annotation == null
@@ -192,6 +199,12 @@ class DeserializerBuilder extends AccessorsFilter {
   }
 
   private AccessorInfo setterInfo(Element field) {
+    // A property without a field is deserialized only through its setter.
+    Optional<ExecutableElement> accessorSetter =
+        AccessorProperties.find(beanType, field).flatMap(AccessorProperty::getSetter);
+    if (accessorSetter.isPresent()) {
+      return new AccessorInfo(accessorSetter);
+    }
     String fieldName = field.getSimpleName().toString();
     // Records are skipped: initDeserializers does not call this method for them, so the record
     // accessor lookup that used to live here was unused.

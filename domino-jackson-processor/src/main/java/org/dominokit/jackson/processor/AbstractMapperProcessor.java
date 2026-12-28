@@ -17,6 +17,7 @@ package org.dominokit.jackson.processor;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -67,6 +68,13 @@ public abstract class AbstractMapperProcessor extends AbstractProcessor {
     messager = processingEnv.getMessager();
     typeUtils = processingEnv.getTypeUtils();
     elementUtils = processingEnv.getElementUtils();
+    AccessorProperties.reset();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public Set<String> getSupportedOptions() {
+    return Collections.singleton(AccessorProperties.OPTION);
   }
 
   /** {@inheritDoc} */
@@ -74,6 +82,7 @@ public abstract class AbstractMapperProcessor extends AbstractProcessor {
   public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
     if (roundEnv.processingOver()) {
       TypeRegistry.resetTypeRegistry();
+      AccessorProperties.reset();
       return false;
     }
 
