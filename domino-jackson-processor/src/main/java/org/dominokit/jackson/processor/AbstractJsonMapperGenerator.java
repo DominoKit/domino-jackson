@@ -169,9 +169,41 @@ public abstract class AbstractJsonMapperGenerator {
    * @return a {@link java.util.List} object.
    */
   protected Map<Element, TypeMirror> orderedFields() {
-    return beanType.getKind() == TypeKind.DECLARED
-        ? getOrderedFields(((DeclaredType) beanType))
-        : Collections.emptyMap();
+    if (beanType.getKind() != TypeKind.DECLARED) {
+      return Collections.emptyMap();
+    }
+    Map<Element, TypeMirror> fields = getOrderedFields(((DeclaredType) beanType));
+    Map<String, AccessorProperties.AccessorProperty> accessorProperties =
+        AccessorProperties.of(beanType);
+    if (accessorProperties.isEmpty()) {
+      return fields;
+    }
+    // Accessor based properties (see AccessorProperties) come after the field based ones. The
+    // getter, or the setter when there is no getter, stands for the property.
+    Set<String> names =
+        fields.keySet().stream().map(this::propertyName).collect(Collectors.toSet());
+    Map<Element, TypeMirror> result = new LinkedHashMap<>(fields);
+    accessorProperties.values().stream()
+        .filter(property -> !names.contains(property.getName()))
+        .forEach(property -> result.put(property.getElement(), property.getType()));
+    return result;
+  }
+
+  private String propertyName(Element field) {
+    JsonProperty annotation = field.getAnnotation(JsonProperty.class);
+    return nonNull(annotation) && !JsonProperty.USE_DEFAULT_NAME.equals(annotation.value())
+        ? annotation.value()
+        : field.getSimpleName().toString();
+  }
+
+  /**
+   * The accessor based property the element stands for, if the element is one.
+   *
+   * @param element a field or an accessor method from {@link #orderedFields()}
+   * @return the property, empty for a field
+   */
+  protected Optional<AccessorProperties.AccessorProperty> accessorProperty(Element element) {
+    return AccessorProperties.find(beanType, element);
   }
 
   private Map<Element, TypeMirror> getOrderedFields(DeclaredType enclosingType) {
@@ -301,7 +333,8 @@ public abstract class AbstractJsonMapperGenerator {
    */
   protected boolean isIgnored(Element field) {
     JsonIgnore annotation = field.getAnnotation(JsonIgnore.class);
-    return nonNull(annotation) && annotation.value();
+    return (nonNull(annotation) && annotation.value())
+        || AccessorProperties.isIgnoredByAccessors(beanType, field);
   }
 
   /**
@@ -321,6 +354,10 @@ public abstract class AbstractJsonMapperGenerator {
     if (!isEligibleForSerializationDeserialization(field)) {
       return false;
     }
+    Optional<AccessorProperties.AccessorProperty> accessorProperty = accessorProperty(field);
+    if (accessorProperty.isPresent() && !accessorProperty.get().getGetter().isPresent()) {
+      return false;
+    }
     JsonProperty property = field.getAnnotation(JsonProperty.class);
     return null == property || property.access() != JsonProperty.Access.WRITE_ONLY;
   }
@@ -328,6 +365,10 @@ public abstract class AbstractJsonMapperGenerator {
   /** Returns whether a field should be accepted by the generated deserializer. */
   protected boolean isEligibleForDeserialization(Element field) {
     if (!isEligibleForSerializationDeserialization(field)) {
+      return false;
+    }
+    Optional<AccessorProperties.AccessorProperty> accessorProperty = accessorProperty(field);
+    if (accessorProperty.isPresent() && !accessorProperty.get().getSetter().isPresent()) {
       return false;
     }
     JsonProperty property = field.getAnnotation(JsonProperty.class);

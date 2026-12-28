@@ -77,6 +77,7 @@ import org.dominokit.jackson.deser.bean.TypeDeserializationInfo;
 import org.dominokit.jackson.exception.JsonDeserializationException;
 import org.dominokit.jackson.processor.AbstractJsonMapperGenerator;
 import org.dominokit.jackson.processor.AbstractMapperProcessor;
+import org.dominokit.jackson.processor.AccessorProperties;
 import org.dominokit.jackson.processor.BeanIdentityInfo;
 import org.dominokit.jackson.processor.Type;
 import org.dominokit.jackson.stream.JsonReader;
@@ -446,8 +447,13 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
 
   private List<Element> getIgnoredFields(TypeMirror beanType) {
     TypeElement typeElement = (TypeElement) typeUtils.asElement(beanType);
-    List<Element> ignoredFields = getIgnoredFields(typeElement);
-    return new ArrayList<>(ignoredFields);
+    List<Element> ignoredFields = new ArrayList<>(getIgnoredFields(typeElement));
+    // A property with a getter only is known but read-only: skip it in the input, so that a bean
+    // can read back the JSON written for it.
+    AccessorProperties.of(beanType).values().stream()
+        .filter(property -> !property.getSetter().isPresent())
+        .forEach(property -> ignoredFields.add(property.getElement()));
+    return ignoredFields;
   }
 
   private List<Element> getIgnoredFields(TypeElement typeElement) {
@@ -779,6 +785,10 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
    *     JsonProperty.USE_DEFAULT_NAME otherwise return the field simple name
    */
   private String getPropertyName(Element field) {
+    Optional<AccessorProperties.AccessorProperty> accessorProperty = accessorProperty(field);
+    if (accessorProperty.isPresent()) {
+      return accessorProperty.get().getName();
+    }
     JsonProperty annotation = field.getAnnotation(JsonProperty.class);
     if (isNull(annotation) || JsonProperty.USE_DEFAULT_NAME.equals(annotation.value())) {
       return field.getSimpleName().toString();
