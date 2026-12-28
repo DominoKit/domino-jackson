@@ -17,10 +17,13 @@ package org.dominokit.jackson.processor;
 
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.testing.compile.Compiler.javac;
+import static org.junit.Assert.fail;
 
 import com.google.testing.compile.Compilation;
 import com.google.testing.compile.JavaFileObjects;
 import java.util.Date;
+import org.dominokit.jackson.JacksonContextProvider;
+import org.dominokit.jackson.exception.JsonDeserializationException;
 import org.dominokit.jackson.processor.bean.*;
 import org.junit.Test;
 
@@ -80,5 +83,34 @@ public class JsonCreatorTest {
     com.google.testing.compile.CompilationSubject.assertThat(compilation)
         .hadErrorContaining(
             "@JsonCreator(mode = DELEGATING) requires exactly one creator parameter");
+  }
+
+  @Test
+  public void creator_rejects_unknown_property_unless_ignore_unknown() {
+    CreatorBean creatorBean = new CreatorBean(1, new Date());
+    String json = CreatorBean_MapperImpl.INSTANCE.write(creatorBean);
+    String beforeLastParameter = "{\"modelText\":\"VAZ\"," + json.substring(1);
+    String afterLastParameter =
+        json.substring(0, json.lastIndexOf('}')) + ",\"modelText\":\"VAZ\"}";
+
+    assertUnknownProperty(beforeLastParameter);
+    assertUnknownProperty(afterLastParameter);
+
+    JacksonContextProvider.get().defaultDeserializerParameters().setIgnoreUnknown(true);
+    try {
+      assertThat(CreatorBean_MapperImpl.INSTANCE.read(beforeLastParameter)).isEqualTo(creatorBean);
+      assertThat(CreatorBean_MapperImpl.INSTANCE.read(afterLastParameter)).isEqualTo(creatorBean);
+    } finally {
+      JacksonContextProvider.get().defaultDeserializerParameters().setIgnoreUnknown(false);
+    }
+  }
+
+  private static void assertUnknownProperty(String json) {
+    try {
+      CreatorBean_MapperImpl.INSTANCE.read(json);
+      fail("expected Unknown property");
+    } catch (JsonDeserializationException e) {
+      assertThat(e.getMessage()).contains("Unknown property 'modelText'");
+    }
   }
 }
