@@ -183,6 +183,7 @@ Domino-jackson supports the following Jackson annotations (with noted limitation
 - `@JsonTypeInfo` (partial support; see Polymorphism)
 - `@JsonSubTypes`
 - `@JsonFilter` for runtime property selection using Domino's filter provider API (serialization only; see below).
+- `@JsonSerialize(as = ...)` on a property naming a bean type (see Polymorphism).
 
 `@JsonProperty(access = ...)` is applied by generated serializers and deserializers for field-backed
 properties. `@JsonIgnore` continues to take precedence. Creator parameters, builder properties, and
@@ -397,6 +398,26 @@ Domino-jackson supports polymorphic hierarchies using `@JsonTypeInfo` and `@Json
 - Mapper definitions cannot use wildcards or type variables in the mapped type.
 - Bounded wildcards are supported inside generic collections when bounds are part of the `@JsonTypeInfo`/`@JsonSubTypes` contract.
 - Bounded wildcards are not supported for member fields of custom generic classes.
+
+### Serializing a property as another type
+
+`@JsonSerialize(as = ...)` on a property works as in Jackson: the value is written with the
+properties of the named bean type only, a supertype or a subtype of the property type, and the
+serializer of the runtime subtype is not used. If the named type has `@JsonTypeInfo`, the type id
+still names the runtime class, so a Jackson server reads the value back as that class.
+
+```java
+public class Policy {
+  @JsonSerialize(as = CompanySummary.class) // fields of CompanySummary, "type" of the runtime class
+  private Company insurer;
+}
+```
+
+This also holds when `as` names the property type itself. A type with a serializer registered with
+`@CustomSerializer` is written with that serializer. `as` naming a type that is not a supertype or a
+subtype of the property type is an error; naming a type that is not a bean (a collection, a map, an
+array, an enum, a basic type) is reported as a warning and ignored. `contentAs` and `keyAs` are not
+supported.
 
 ## Runtime contexts
 
