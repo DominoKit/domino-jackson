@@ -38,6 +38,7 @@ import org.dominokit.jackson.ser.IterableJsonSerializer;
 import org.dominokit.jackson.ser.OptionalJsonSerializer;
 import org.dominokit.jackson.ser.array.ArrayJsonSerializer;
 import org.dominokit.jackson.ser.array.dd.Array2dJsonSerializer;
+import org.dominokit.jackson.ser.bean.AsTypeJsonSerializer;
 import org.dominokit.jackson.ser.map.MapJsonSerializer;
 import org.dominokit.jackson.ser.map.key.KeySerializer;
 
@@ -95,7 +96,85 @@ public class FieldSerializerChainBuilder implements MappersChainBuilder {
           "@JsonSerialize(keyUsing = ...) can only be applied to a Map property",
           field);
     }
+    Optional<TypeMirror> as = Type.getClassValueFromAnnotation(field, JsonSerialize.class, "as");
+    if (as.isPresent()) {
+      String asSerializer = getAsSerializer(Type.removeOuterWildCards(fieldType), as.get());
+      if (asSerializer != null) {
+        return builder.add(asSerializer, asClassesArray()).build();
+      }
+    }
     return builder.add(getFieldSerializer(fieldType), asClassesArray()).build();
+  }
+
+  /**
+   * Resolves the serializer for {@code @JsonSerialize(as = ...)}.
+   *
+   * <p>As in Jackson, a bean value is written with the properties of the {@code as} type only, and
+   * the type id, if that type has one, names the runtime class. This also holds when {@code as}
+   * names the property type itself: a subtype value is not written in full. A type with a
+   * registered custom serializer is written with it. Other types are not supported: the annotation
+   * is ignored with a warning.
+   *
+   * @return the code template, or {@code null} to use the serializer of the property type
+   */
+  private String getAsSerializer(TypeMirror propertyType, TypeMirror asType) {
+    TypeMirror propertyErasure = ObjectMapperProcessor.typeUtils.erasure(propertyType);
+    TypeMirror asErasure = ObjectMapperProcessor.typeUtils.erasure(asType);
+    if (!ObjectMapperProcessor.typeUtils.isAssignable(propertyErasure, asErasure)
+        && !ObjectMapperProcessor.typeUtils.isAssignable(asErasure, propertyErasure)) {
+      // Jackson fails at runtime here
+      ObjectMapperProcessor.messager.printMessage(
+          Diagnostic.Kind.ERROR,
+          "@JsonSerialize(as = "
+              + asType
+              + ".class) must name a supertype or a subtype of the property type "
+              + propertyType,
+          property);
+      return null;
+    }
+    if (isBeanType(asType) && !hasCustomSerializer(asType)) {
+      serializers.addLast(TypeName.get(AsTypeJsonSerializer.class));
+      return NEW_INSTANCE + getFieldSerializer(asType) + ")";
+    }
+    if (TypeRegistry.containsSerializer(Type.stringifyTypeWithPackage(asType))) {
+      return getFieldSerializer(asType);
+    }
+    // The property often comes from a class file, where javac shows no position: name it in text
+    ObjectMapperProcessor.messager.printMessage(
+        Diagnostic.Kind.WARNING,
+        beanType
+            + "."
+            + property.getSimpleName()
+            + ": @JsonSerialize(as = "
+            + asType
+            + ".class) is ignored: only bean types and types with a registered serializer are"
+            + " supported",
+        property);
+    return null;
+  }
+
+  /**
+   * A serializer registered with {@code @CustomSerializer}, as opposed to the generated bean
+   * serializer, which the registry also holds once generated.
+   */
+  private boolean hasCustomSerializer(TypeMirror typeMirror) {
+    String typeName = Type.stringifyTypeWithPackage(typeMirror);
+    return TypeRegistry.containsSerializer(typeName)
+        && !TypeRegistry.getCustomSerializer(typeName)
+            .equals(
+                ClassName.bestGuess(Type.serializerName(getPackageName(typeMirror), typeMirror)));
+  }
+
+  private static boolean isBeanType(TypeMirror typeMirror) {
+    return !Type.isBasicType(typeMirror)
+        && !Type.isEnum(typeMirror)
+        && !Type.isIterable(typeMirror)
+        && !Type.isMap(typeMirror)
+        && !Type.isArray(typeMirror)
+        && !Type.isOptional(typeMirror)
+        && !Type.isOptionalInt(typeMirror)
+        && !Type.isOptionalLong(typeMirror)
+        && !Type.isOptionalDouble(typeMirror);
   }
 
   private TypeMirror elementType(Element element) {

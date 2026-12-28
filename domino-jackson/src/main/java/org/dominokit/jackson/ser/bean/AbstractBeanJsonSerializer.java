@@ -124,6 +124,21 @@ public abstract class AbstractBeanJsonSerializer<T> extends JsonSerializer<T>
         .serializeInternally(writer, value, ctx, params, defaultIdentityInfo, defaultTypeInfo);
   }
 
+  /**
+   * Serializes the value with the properties of this bean type only, as Jackson does for {@code
+   * JsonSerialize(as = ...)}: the serializer of the runtime subtype is not used, while the type id,
+   * if this type has one, still names the runtime class.
+   *
+   * @param writer {@link JsonWriter} used to write the serialized JSON
+   * @param value object to serialize, an instance of this type or of a subtype
+   * @param ctx context for the full serialization process
+   * @param params parameters for this serialization
+   */
+  public void serializeAsThisType(
+      JsonWriter writer, T value, JsonSerializationContext ctx, JsonSerializerParameters params) {
+    serializeInternally(writer, value, ctx, params, defaultIdentityInfo, defaultTypeInfo);
+  }
+
   private InternalSerializer<T> getSerializer(
       JsonWriter writer, T value, JsonSerializationContext ctx) {
     if (value.getClass() == getSerializedType()) {
