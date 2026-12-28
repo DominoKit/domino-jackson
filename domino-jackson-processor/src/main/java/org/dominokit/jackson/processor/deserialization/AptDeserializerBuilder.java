@@ -556,7 +556,9 @@ public class AptDeserializerBuilder extends AbstractJsonMapperGenerator {
   }
 
   private ClassName builderDeserializerName(TypeElement builder) {
-    return ClassName.bestGuess(builder.getSimpleName() + namePostfix());
+    // Same name generate() gives the builder deserializer: a nested builder (such as the one
+    // Lombok's @Jacksonized adds) is named after its enclosing classes too, Outer_BuilderImpl.
+    return ClassName.get(packageName, Type.stringifyType(builder.asType()) + namePostfix());
   }
 
   private TypeSpec instanceBuilderReturnType(boolean useBuilder) {
