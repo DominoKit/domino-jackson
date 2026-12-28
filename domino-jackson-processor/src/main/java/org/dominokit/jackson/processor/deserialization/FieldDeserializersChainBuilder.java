@@ -54,6 +54,7 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
   private final TypeMirror beanType;
   private Element property;
   private boolean propertyKeyCodecConsumed;
+  private boolean propertyContentCodecConsumed;
 
   /**
    * Constructor for FieldDeserializersChainBuilder.
@@ -91,7 +92,80 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
           "@JsonDeserialize(keyUsing = ...) can only be applied to a Map property",
           field);
     }
+    Optional<TypeMirror> contentUsing =
+        Type.getClassValueFromAnnotation(field, JsonDeserialize.class, "contentUsing");
+    if (contentUsing.isPresent() && !isContainer(Type.removeOuterWildCards(fieldType))) {
+      // Jackson silently ignores it there: most likely `using` was meant
+      ObjectMapperProcessor.messager.printMessage(
+          Diagnostic.Kind.ERROR,
+          "@JsonDeserialize(contentUsing = ...) can only be applied to a collection, array or Map"
+              + " property; did you mean using = ...?",
+          field);
+    }
+    Optional<TypeMirror> using =
+        Type.getClassValueFromAnnotation(field, JsonDeserialize.class, "using");
+    if (using.isPresent()) {
+      String usingDeserializer = getUsingDeserializer(using.get(), "using");
+      if (usingDeserializer != null) {
+        return builder.add(usingDeserializer, asClassesArray()).build();
+      }
+    }
     return builder.add(getFieldDeserializer(fieldType), asClassesArray()).build();
+  }
+
+  private static boolean isContainer(TypeMirror typeMirror) {
+    return Type.isIterable(typeMirror)
+        || Type.isMap(typeMirror)
+        || (Type.isArray(typeMirror) && !Type.isPrimitiveArray(typeMirror));
+  }
+
+  /**
+   * Resolves the deserializer named by {@code @JsonDeserialize(using | contentUsing = ...)}.
+   *
+   * <p>The named class is a Jackson databind deserializer (the model is shared with a server that
+   * uses Jackson), so it cannot run here. The Domino deserializer used instead is the one
+   * registered for that class with {@code @CustomDeserializer(ServerDeserializer.class)}. When none
+   * is registered, the annotation is ignored with a warning and the default deserializer of the
+   * property type is used.
+   *
+   * @return the code template, or {@code null} to fall back to the default deserializer
+   */
+  private String getUsingDeserializer(TypeMirror deserializerType, String attribute) {
+    if (TypeRegistry.containsDeserializer(Type.stringifyTypeWithPackage(deserializerType))) {
+      deserializers.addLast(TypeRegistry.getCustomDeserializer(deserializerType));
+      return GET_INSTANCE;
+    }
+    // The property often comes from a class file, where javac shows no position: name it in text
+    ObjectMapperProcessor.messager.printMessage(
+        Diagnostic.Kind.WARNING,
+        beanType
+            + "."
+            + property.getSimpleName()
+            + ": @JsonDeserialize("
+            + attribute
+            + " = "
+            + deserializerType
+            + ") is ignored: no Domino deserializer is registered with @CustomDeserializer("
+            + deserializerType
+            + ".class)",
+        property);
+    return null;
+  }
+
+  /** Element deserializer of a container property, honoring {@code contentUsing} once. */
+  private String getContentDeserializer(TypeMirror elementType) {
+    if (property != null && !propertyContentCodecConsumed) {
+      propertyContentCodecConsumed = true;
+      Optional<TypeMirror> contentUsing =
+          Type.getClassValueFromAnnotation(property, JsonDeserialize.class, "contentUsing");
+      if (contentUsing.isPresent()) {
+        String contentDeserializer = getUsingDeserializer(contentUsing.get(), "contentUsing");
+        if (contentDeserializer != null) {
+          return contentDeserializer;
+        }
+      }
+    }
+    return getFieldDeserializer(elementType);
   }
 
   private TypeMirror elementType(Element element) {
@@ -211,7 +285,7 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
     return NEW_INSTANCE
         + getKeyDeserializer(typeMirror, Type.keyType(typeMirror))
         + ", "
-        + getFieldDeserializer(Type.valueType(typeMirror))
+        + getContentDeserializer(Type.valueType(typeMirror))
         + ")";
   }
 
@@ -276,7 +350,7 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
     } else {
       deserializers.addLast(CollectionDeserializerGenerator.generate(typeMirror));
     }
-    return NEW_INSTANCE + getFieldDeserializer(Type.elementType(typeMirror)) + ")";
+    return NEW_INSTANCE + getContentDeserializer(Type.elementType(typeMirror)) + ")";
   }
 
   private String getArrayDeserializer(TypeMirror typeMirror) {
@@ -285,14 +359,14 @@ public class FieldDeserializersChainBuilder implements MappersChainBuilder {
     } else if (Type.is2dArray(typeMirror)) {
       deserializers.addLast(TypeName.get(Array2dJsonDeserializer.class));
       return NEW_INSTANCE
-          + getFieldDeserializer(Type.deepArrayComponentType(typeMirror))
+          + getContentDeserializer(Type.deepArrayComponentType(typeMirror))
           + ", "
           + getArray2dCreatorFormat(typeMirror)
           + ")";
     } else {
       deserializers.addLast(TypeName.get(ArrayJsonDeserializer.class));
       return NEW_INSTANCE
-          + getFieldDeserializer(Type.arrayComponentType(typeMirror))
+          + getContentDeserializer(Type.arrayComponentType(typeMirror))
           + ", "
           + getArrayCreatorFormat(typeMirror)
           + ")";

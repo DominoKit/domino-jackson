@@ -185,6 +185,8 @@ Domino-jackson supports the following Jackson annotations (with noted limitation
 - `@JsonFilter` for runtime property selection using Domino's filter provider API (serialization only; see below).
 - `@JsonSerialize(using = ...)` and `@JsonSerialize(contentUsing = ...)` on a property, through a
   Domino serializer registered for the named class (see Custom serializers and deserializers).
+- `@JsonDeserialize(using = ...)` and `@JsonDeserialize(contentUsing = ...)` on a property, through a
+  Domino deserializer registered for the named class (same section).
 
 `@JsonProperty(access = ...)` is applied by generated serializers and deserializers for field-backed
 properties. `@JsonIgnore` continues to take precedence. Creator parameters, builder properties, and
@@ -407,6 +409,36 @@ Generated serializers then write `Order.customer` and the elements of `Order.con
 serializer is reported as a warning and the property gets the default serializer of its type.
 `contentUsing` on a property that is not a collection, an array or a map is an error (Jackson
 ignores it there; `using` was most likely meant).
+
+`@JsonDeserialize(using = ...)` and `@JsonDeserialize(contentUsing = ...)` work the same way: register
+a Domino deserializer for the Jackson deserializer class with `@CustomDeserializer`.
+
+```java
+// shared model
+public class Order {
+  @JsonDeserialize(using = CustomerCodeDeserializer.class) // a Jackson JsonDeserializer
+  private Customer customer;
+}
+
+// client code
+@CustomDeserializer(CustomerCodeDeserializer.class)
+public class CustomerCodeDominoDeserializer extends JsonDeserializer<Customer> {
+  private static final CustomerCodeDominoDeserializer INSTANCE = new CustomerCodeDominoDeserializer();
+
+  public static CustomerCodeDominoDeserializer getInstance() {
+    return INSTANCE;
+  }
+
+  @Override
+  protected Customer doDeserialize(JsonReader reader, JsonDeserializationContext ctx,
+      JsonDeserializerParameters params) {
+    return new Customer(reader.nextString());
+  }
+}
+```
+
+The same rules apply: an unregistered class is reported as a warning and the default deserializer
+is kept, and `contentUsing` on a property that is not a collection, an array or a map is an error.
 
 If your custom mappers live in a different module or external JAR, you can register them via `CustomMappersLoader` and Java service loading:
 

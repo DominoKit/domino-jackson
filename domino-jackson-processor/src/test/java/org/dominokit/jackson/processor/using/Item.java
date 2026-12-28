@@ -28,6 +28,18 @@ public class Item {
     this.name = name;
   }
 
+  /** Parses the compact {@code "id:name"} form read by the {@code using} deserializers. */
+  public static Item parse(String value) {
+    int colon = value.indexOf(':');
+    return new Item(Long.valueOf(value.substring(0, colon)), value.substring(colon + 1));
+  }
+
+  /** Summary of the fields, for comparing deserialized items. */
+  @Override
+  public String toString() {
+    return id + ":" + name + ":" + left + ":" + wide;
+  }
+
   public Long getId() {
     return id;
   }

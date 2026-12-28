@@ -38,6 +38,62 @@ public class UsingValidationTest {
               + "}\n"
               + "class Value { public String id; }\n");
 
+  private static final JavaFileObject SERVER_DESERIALIZER =
+      JavaFileObjects.forSourceString(
+          "test.ServerDeserializer",
+          "package test;\n"
+              + "import com.fasterxml.jackson.core.JsonParser;\n"
+              + "import com.fasterxml.jackson.databind.DeserializationContext;\n"
+              + "import com.fasterxml.jackson.databind.JsonDeserializer;\n"
+              + "public class ServerDeserializer extends JsonDeserializer<Value> {\n"
+              + "  @Override public Value deserialize(JsonParser p, DeserializationContext c) {\n"
+              + "    return null;\n"
+              + "  }\n"
+              + "}\n"
+              + "class Value { public String id; }\n");
+
+  @Test
+  public void unregisteredDeserializeUsingIsIgnoredWithWarning() {
+    Compilation compilation =
+        javac()
+            .withProcessors(new ObjectMapperProcessor())
+            .compile(
+                SERVER_DESERIALIZER,
+                JavaFileObjects.forSourceString(
+                    "test.Holder",
+                    "package test;\n"
+                        + "import com.fasterxml.jackson.databind.annotation.JsonDeserialize;\n"
+                        + "import org.dominokit.jackson.annotation.JSONMapper;\n"
+                        + "@JSONMapper public class Holder {\n"
+                        + "  @JsonDeserialize(using = ServerDeserializer.class) public Value value;\n"
+                        + "}\n"));
+
+    assertThat(compilation).succeeded();
+    assertThat(compilation).hadWarningContaining("no Domino deserializer is registered");
+  }
+
+  @Test
+  public void deserializeContentUsingOnNonContainerIsAnError() {
+    Compilation compilation =
+        javac()
+            .withProcessors(new ObjectMapperProcessor())
+            .compile(
+                SERVER_DESERIALIZER,
+                JavaFileObjects.forSourceString(
+                    "test.Holder",
+                    "package test;\n"
+                        + "import com.fasterxml.jackson.databind.annotation.JsonDeserialize;\n"
+                        + "import org.dominokit.jackson.annotation.JSONMapper;\n"
+                        + "@JSONMapper public class Holder {\n"
+                        + "  @JsonDeserialize(contentUsing = ServerDeserializer.class)"
+                        + " public Value value;\n"
+                        + "}\n"));
+
+    assertThat(compilation).failed();
+    assertThat(compilation)
+        .hadErrorContaining("@JsonDeserialize(contentUsing = ...) can only be applied");
+  }
+
   @Test
   public void unregisteredUsingIsIgnoredWithWarning() {
     Compilation compilation =
