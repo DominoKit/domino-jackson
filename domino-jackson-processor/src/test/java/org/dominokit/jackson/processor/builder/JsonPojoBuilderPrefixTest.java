@@ -32,6 +32,17 @@ public class JsonPojoBuilderPrefixTest {
   }
 
   @Test
+  public void nestedBuilderClassesAreUsed() {
+    NestedBuilderBean bean = new NestedBuilderBean("id", new NestedBuilderBean.Inner("name"));
+
+    String json = NestedBuilderBean_MapperImpl.INSTANCE.write(bean);
+    NestedBuilderBean result = NestedBuilderBean_MapperImpl.INSTANCE.read(json);
+
+    assertEquals("{\"id\":\"id\",\"inner\":{\"name\":\"name\"}}", json);
+    assertEquals(bean, result);
+  }
+
+  @Test
   public void withPrefixUsesWithMethods() {
     WithPrefixBean bean = new WithPrefixBean("id", "name");
 
