@@ -183,6 +183,8 @@ Domino-jackson supports the following Jackson annotations (with noted limitation
 - `@JsonTypeInfo` (partial support; see Polymorphism)
 - `@JsonSubTypes`
 - `@JsonFilter` for runtime property selection using Domino's filter provider API (serialization only; see below).
+- `@JsonSerialize(using = ...)` and `@JsonSerialize(contentUsing = ...)` on a property, through a
+  Domino serializer registered for the named class (see Custom serializers and deserializers).
 
 `@JsonProperty(access = ...)` is applied by generated serializers and deserializers for field-backed
 properties. `@JsonIgnore` continues to take precedence. Creator parameters, builder properties, and
@@ -362,6 +364,49 @@ public class EmployeeDeserializer extends JsonDeserializer<Employee> {
   }
 }
 ```
+
+### Property serializers from `@JsonSerialize(using = ...)`
+
+A model shared with a Jackson server often names a Jackson databind serializer on a property:
+`@JsonSerialize(using = ...)`, or `contentUsing = ...` for the elements of a collection, an array or
+the values of a map. That class cannot run in the browser, so register a Domino serializer for it:
+`@CustomSerializer` takes the Jackson serializer class instead of the bean type.
+
+```java
+// shared model
+public class Order {
+  @JsonSerialize(using = CustomerSummarySerializer.class) // a Jackson JsonSerializer
+  private Customer customer;
+
+  @JsonSerialize(contentUsing = CustomerSummarySerializer.class)
+  private List<Customer> contacts;
+}
+
+// client code
+@CustomSerializer(CustomerSummarySerializer.class)
+public class CustomerSummaryDominoSerializer extends JsonSerializer<Customer> {
+  private static final CustomerSummaryDominoSerializer INSTANCE = new CustomerSummaryDominoSerializer();
+
+  public static CustomerSummaryDominoSerializer getInstance() {
+    return INSTANCE;
+  }
+
+  @Override
+  protected void doSerialize(JsonWriter writer, Customer value, JsonSerializationContext ctx,
+      JsonSerializerParameters params) {
+    writer.beginObject();
+    writer.name("id").value(value.getId());
+    writer.name("name").value(value.getName());
+    writer.endObject();
+  }
+}
+```
+
+Generated serializers then write `Order.customer` and the elements of `Order.contacts` with
+`CustomerSummaryDominoSerializer`. A `using` or `contentUsing` class with no registered Domino
+serializer is reported as a warning and the property gets the default serializer of its type.
+`contentUsing` on a property that is not a collection, an array or a map is an error (Jackson
+ignores it there; `using` was most likely meant).
 
 If your custom mappers live in a different module or external JAR, you can register them via `CustomMappersLoader` and Java service loading:
 
